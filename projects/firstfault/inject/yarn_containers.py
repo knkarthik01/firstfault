@@ -145,10 +145,10 @@ class Cluster:
         run("docker", "exec", "-d", self.nodes[host], "bash", "-ec",
             f"exec {binary} {name} > /tmp/ff-hadoop-logs/{name}-foreground.log 2>&1")
 
-    def target(self, app):
+    def target(self, app, preferred_worker=None):
         # Only Java processes inside the two disposable worker containers,
         # with exact executor and current application arguments, are eligible.
-        for w in ("worker1", "worker2"):
+        for w in ((preferred_worker,) if preferred_worker else ("worker1", "worker2")):
             result = self.exec(w, "ps", "-ww", "-eo", "pid,comm,args", check=False)
             for line in result.stdout.splitlines():
                 fields = line.strip().split(None, 2)
@@ -196,8 +196,8 @@ class Cluster:
             (path / "nm" / f"{w}.log").write_text(self.exec(w, "bash", "-c",
                 "cat /tmp/ff-hadoop-logs/*nodemanager*.log", check=False).stdout)
 
-    def attempt(self, fault):
-        path = self.out / (fault + "-1")
+    def attempt(self, fault, replicate=1, preferred_worker=None):
+        path = self.out / f"{fault}-{replicate}"
         path.mkdir()
         cmd = ["docker", "exec", self.nodes["master"], "/opt/spark/bin/spark-submit",
                "--master", "yarn", "--deploy-mode", "client", "--num-executors", "2", "--executor-cores", "1",
@@ -224,7 +224,7 @@ class Cluster:
                     m = APP.search(text)
                     if m and MAP_DONE.search(text):
                         app = m.group()
-                        target = self.target(app)
+                        target = self.target(app, preferred_worker)
                         if target:
                             host, pid, ex, cid = target
                             delivery = self.exec(host, "kill", "-TERM", str(pid), check=False)
@@ -250,7 +250,8 @@ class Cluster:
         record = {"fault":{"type":fault,"host":host,"executor":ex,"target_container":cid,
                   "injected_at":inj_at or started,"command":f"docker exec {host} kill -TERM {pid}" if delivered else None,
                   "injection_status":"not_applicable" if fault=="normal" else ("signal_delivered" if delivered else "not_confirmed"),
-                  "injected_pids":[pid] if delivered else [],"map_finished":bool(MAP_DONE.search(text))},
+                  "injected_pids":[pid] if delivered else [],"map_finished":bool(MAP_DONE.search(text)),
+                  "preferred_worker":preferred_worker},
                   "container_executor_map":{cid:ex} if cid else {}, "app_id":app, "exit_code":proc.returncode,
                   "submitted_at":started, "synthetic":False, "log_utc_offset_s":0,
                   "cluster":"Hadoop 3.3.6 YARN, 2 separately addressed worker containers on one CI host",
@@ -276,6 +277,7 @@ class Cluster:
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out", required=True, type=Path)
+    p.add_argument("--replicates", type=int, choices=(1, 2), default=1)
     a = p.parse_args()
     out = a.out.resolve()
     out.mkdir(parents=True)
@@ -283,8 +285,12 @@ def main():
     c = Cluster(out, spark, conf, assets)
     try:
         c.start()
-        c.attempt("normal")
-        c.attempt("sigterm")
+        for i in range(1, a.replicates + 1):
+            c.attempt("normal", i)
+            # Both worker-targeted replication attempts are retained, even
+            # when the intended worker has no eligible executor.
+            preferred = f"worker{i}" if a.replicates == 2 else None
+            c.attempt("sigterm", i, preferred)
     except Exception as exc:
         (out / "setup-or-run-error.txt").write_text(str(exc))
         raise

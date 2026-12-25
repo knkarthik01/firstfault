@@ -31,6 +31,8 @@ def method_metrics(path, recorded_hash):
         if iid in group:
             raise ValueError(f"{path}: duplicate {row['method']} {iid}")
         group[iid] = kc.judge(Answer(**row["answer"]), by_id[iid])
+    if any(set(rows) != set(by_id) for rows in groups.values()):
+        raise ValueError(f"{path}: incomplete baseline predictions")
     return {m: kc.summarize(rows, by_id) for m, rows in groups.items()}, len(items)
 
 
@@ -75,9 +77,20 @@ def report(root):
     divm = read_json(root / "kc-diverse/manifest.json")
     divr, n_div = method_metrics(root / "kc-diverse", divm["dataset_sha256"])
     auditm = read_json(root / "audit-v2/manifest.json")
-    read_items(root / "audit-v2", auditm["dataset_sha256"])
-    oracle_n = sum(c["n"] for c in auditm["oracle"].values())
-    oracle_correct = sum(c["correct"] for c in auditm["oracle"].values())
+    audit_items = read_items(root / "audit-v2", auditm["dataset_sha256"])
+    audit_by_id = {i.incident_id: i for i in audit_items}
+    audit_seen = set()
+    oracle_correct = 0
+    for line in (root / "audit-v2/predictions.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        iid = row["incident_id"]
+        if iid in audit_seen:
+            raise ValueError("duplicate audit prediction")
+        audit_seen.add(iid)
+        oracle_correct += kc.judge(Answer(**row["answer"]), audit_by_id[iid])["joint"]
+    oracle_n = len(audit_seen)
+    if oracle_n != len(audit_items) or oracle_correct != sum(c["correct"] for c in auditm["oracle"].values()):
+        raise ValueError("audit oracle manifest mismatch")
     pilot = read_json(root / "kc-cpu-pilot/manifest.json")
     pilot_hash = pilot["dataset_sha256"]
     md = [
@@ -151,14 +164,21 @@ def report(root):
                "| Model | Valid | Event | Cause | Evidence P | Evidence R | Joint | Event only | Wrong event | Invalid | Failed calls |",
                "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
         md += ["| " + " | ".join(row) + " |" for row in secondary]
-    md += ["", "Missing or failed calls are not converted into incorrect model answers; denominator shortfalls "
+    md += ["", "Configuration provenance: Qwen3-8B official GGUF (revision 7c41481f57cb95916b40956ab2f0b139b296d974); "
+           "Qwen3-4B official GGUF (revision bc640142c66e1fdd12af0bd68f40445458f3869b); "
+           "Phi-4-mini-instruct Unsloth GGUF (revision 78eb92a46fc37e6b524df991ed9aca9bc6aa7b80). "
+           "The local 8B manifest recorded the pre-commit v1 git HEAD while the harness changes were in the working tree; "
+           "the research branch and run command preserve those changes. CI manifests record the actual checkout. "
+           "Weight and backend hashes are retained in the evidence bundle.", "",
+           "Missing or failed calls are not converted into incorrect model answers; denominator shortfalls "
            "remain visible. Available-case intervals do not address informative missingness. The primary 120-base GPU "
            "study was not completed by these CPU pilots.", "", "## 3. Real Spark system experiments", "",
            "Injection delivery, observed target markers, and the final job outcome are separate. Real-log first-fault "
            "labels are proposals and require human validation. A recovered injection can still produce a real fault.", ""]
     for directory, heading in (("real", "Local standalone attempts"), ("spark-ci", "Repeated standalone CI attempts"),
                                ("yarn-ci", "Containerized Spark-on-YARN attempt 1, one physical host"),
-                               ("yarn-ci-retry", "Containerized Spark-on-YARN attempt 2, one physical host")):
+                               ("yarn-ci-retry", "Containerized Spark-on-YARN attempt 2, one physical host"),
+                               ("yarn-ci-repeat", "Two additional worker-targeted YARN pairs")):
         path = root / directory
         md += [f"### {heading}", ""]
         if not path.exists():
@@ -173,10 +193,37 @@ def report(root):
             if error.exists():
                 md += ["Setup failure retained in `setup-or-run-error.txt` (no application outcome or score).", ""]
             continue
+        topology = path / "topology.json"
+        if topology.exists():
+            topo = read_json(topology)
+            nodes = (path / "yarn-nodes.txt").read_text()
+            reports = (path / "hdfs-report.txt").read_text()
+            nms = sum("RUNNING" in line for line in nodes.splitlines())
+            md += [f"Topology: Spark {topo['spark']}, Hadoop {topo['hadoop']}, "
+                   f"{len(set(topo['distinct_container_ips'].values()))} distinct container IPs, "
+                   f"{nms} running NodeManagers, {topo['physical_hosts']} physical host. "
+                   f"Two live DataNodes observed: {'yes' if 'Live datanodes (2)' in reports else 'no'}.", ""]
         md += ["| Run | Delivery | Marker | Proposed gold status | ID | Cause | Records | Fetch mentions | Outcome |",
                "|---|---|---|---|---|---|---:|---:|---|"]
         md += ["| " + " | ".join(row) + " |" for row in rows]
         md += ["", "Fetch-error mentions are wording evidence, not a count of independent causal chains.", ""]
+        if topology.exists():
+            for run in sorted(path.glob("sigterm-*")):
+                manifest = read_json(run / "manifest.json")
+                host = manifest["fault"]["host"]
+                target = manifest["fault"]["executor"]
+                if not host or not target:
+                    continue
+                inc = spark_logs.build_incident(run)
+                gold = inc.meta["gold"]
+                first = next((e for e in inc.events if e.event_id in gold["first_fault"]), None)
+                follow = next((e for e in inc.events if "FetchFailed" in e.message and
+                               f"BlockManagerId({target}, {host}," in e.message), None)
+                if first and follow:
+                    md += [f"{run.name}: proposed target marker {first.event_id} ({host}, executor {target}) "
+                           f"at +{first.ts:g} s precedes {follow.event_id}, a FetchFailed referencing its "
+                           f"BlockManager at +{follow.ts:g} s. Final result marker observed: "
+                           f"{manifest['result_marker']}. Relative log time is not subsecond injection telemetry.", ""]
         summary = path / "report/summary.json"
         if summary.exists():
             rr = read_json(summary)["runs"]

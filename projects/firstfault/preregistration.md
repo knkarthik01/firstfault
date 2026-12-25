@@ -191,3 +191,32 @@ container directory before overlaying the three site XMLs, and launch
 foreground daemons with explicit stderr capture. Enable pipefail so a
 setup error fails the workflow while artifacts are still collected.
 The workload, injection, label policy, topology and sample remain unchanged.
+
+### 2026-12-25: prospective independent human audit scoring
+
+Use the existing stratified 50-item frozen v1 sample (seed 388). Two
+engineers, independent of one another, record a diagnosis before the
+construction label is revealed. Identify any author reviewer separately
+from external engineers. Preserve blind responses and subsequent plausibility,
+label correctness, evidence and alternative-event judgments. Report observed
+and planned denominators, exact blind event/cause/joint agreement with
+construction labels, shared-item reviewer agreement and Cohen's kappa on
+valid paired cause judgments; explicit uncertainty remains a category.
+Leave undefined kappa blank and adjudicate only after preserving original
+exported judgments. No human review data are currently available.
+
+### 2026-12-25: prospective YARN repetition after setup feasibility
+
+The setup retry (GitHub run 51828313494) produced a successful normal job
+and a recovered job after a confirmed executor-1 SIGTERM in worker1.
+The observed marker precedes a downstream FetchFailed referencing
+worker1's BlockManager from worker2. Retain this first successful pair.
+Conduct two additional normal/SIGTERM application pairs with unchanged
+Spark/Hadoop versions, workload, topology, timing trigger and label policy
+on one standard CI VM. For the first injected repeat require an eligible
+executor on worker1; for the second require worker2. If there is no
+eligible target on the intended worker at the marker, retain an unconfirmed
+injection instead of choosing a different host. Report all four attempts,
+including failures and recovery. The two worker targets are separately
+addressed containers, not distinct physical machines. This is exploratory
+replication after the first observed results.
