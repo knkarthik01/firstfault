@@ -73,3 +73,70 @@ Decision 0013. No new model run.
 - A text-only baseline, S1, that applies TASK_SPEC's rules to the F2 text. It was written on the development stories, frozen, and run once on the test split. It appears in the gate report and the baselines table; the gate's check that every rule stays at or below 15% on link swaps skips it, as it skips the oracle, because it is built to solve every item.
 - A separate known-cause counterfactual split (`kc`, its own seed; `firstfault/kc.py`), scored so far with the rules, S1 and the oracle only.
 - A pilot on real Spark logs from a one-machine standalone cluster with injected faults (`inject/local_cluster.py`). This is not the registered Hadoop check (decision 0010), which stays not run.
+
+### 2026-12-25: prospective follow-up (v2 free-compute sprint)
+
+This amendment is prospective for the runs below, not an amendment to the November
+v1 results. The v1 split and all original comparisons remain frozen.
+
+- Primary known-cause experiment: 120 base incidents (360 items), split `kc`, seed
+  388, SHA-256 `7776df689df8d29d6478e3a6067b271bbb1e5a8f7c719356d5fbb36ed71ce47b`.
+  F2/P1, greedy decoding, 1,024 output tokens; one call per item. Run Qwen3-4B
+  and Phi-4-mini-instruct at the original revisions where available, plus
+  Qwen3-8B-AWQ (thinking disabled) if free GPU capacity permits. Report the exact
+  served revision, dtype, quantization and backend for each configuration.
+- CPU feasibility pilot: Qwen3-8B-Q4_K_M, official GGUF repository
+  `Qwen/Qwen3-8B-GGUF`, revision
+  `7c41481f57cb95916b40956ab2f0b139b296d974`; llama.cpp, thinking disabled.
+  Use the first 12 base incidents produced by the same kc seed/build path (36
+  items), F2/P1, greedy, output cap 1,024. This is a feasibility pilot, not a
+  substitute for the 120-base run or a controlled parameter-count comparison.
+  Save partial replies if interrupted; do not adapt the sample after seeing
+  results. Only complete pairs enter paired metrics, and report planned and
+  observed denominators. If the CPU fails, record the failure rather than
+  replace it with mock answers.
+- Primary outcome: joint correctness on original AND cause_swap, where both
+  labels are known specific causes; secondary: original AND alive_swap,
+  event-only accuracy, cause accuracy, invalid and cant_tell rates, and
+  Wilson 95% intervals over paired base incidents. Report all planned and
+  observed denominators and exact numerator/denominator counts. No hypothesis
+  test or generalization claim from the CPU pilot; all follow-up comparisons
+  exploratory relative to v1.
+- Real Spark feasibility: standalone local cluster with three executors,
+  Spark 3.5.3; normal, SIGTERM and SIGKILL after the map stage, and executor
+  heap OOM, only on the isolated research machine. Keep every attempted run,
+  injection-target confirmation, job exit status, raw driver/executor logs
+  and proposed evidence labels separate. Do not conflate a recovered injection
+  with a job failure; do not score as confirmed without independent human
+  review. This is not multi-node or YARN validation. Do not manipulate system
+  firewall rules or mount disks in a shared execution environment.
+- Expand benchmark coverage on a separately versioned split, not the frozen
+  v1 build path. New generated stories remain synthetic; review the gold
+  labels before using them in a confirmatory experiment.
+- Publish original v1 raw outputs only if the original archived artifact can
+  be obtained; new-run artifacts must not be represented as v1 evidence.
+
+CPU setup record, before any model reply: the 12-base pilot dataset hash is
+`1743913e54345e7969bad0f2b53acbb3ba9c0a71bc9cced9243661d1286b9e60`.
+The 8B GGUF file SHA-256 is
+`d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`.
+llama.cpp build b13712 (commit 0376b39f9), 12,288 context, one slot,
+Q8_0 KV, reasoning off. Initial launch was killed before serving any request
+(weights were on RAM-backed /tmp); moving weights to disk and reducing batch
+size let it load. Restart in the same process environment as the harness.
+
+### 2026-12-25: free CI CPU fallback, prospective for two additional configurations
+
+Kaggle rejected the authenticated notebook submission because the account was
+too new to run notebooks; no GPU results were generated. Use standard GitHub
+Actions runners in the public repository only (no paid runners) to evaluate
+the same 12-base, 36-item KC pilot as the 8B CPU run. Two additional
+configurations, one run each: official Qwen3-4B-GGUF Q4_K_M
+(`Qwen/Qwen3-4B-GGUF`, revision `bc640142c66e1fdd12af0bd68f40445458f3869b`)
+and Unsloth's Phi-4-mini-instruct Q4_K_M
+(`unsloth/Phi-4-mini-instruct-GGUF`, revision `78eb92a46fc37e6b524df991ed9aca9bc6aa7b80`).
+Record file hashes, actual server version, and complete/partial raw replies.
+Use the same prompt, temperature, cap, context and scoring as the 8B pilot.
+These quantized models are not the original v1 FP16 GPU configurations.
+Each job has a time cap; if interrupted, analyze only observed calls/pairs.
+No tuning or fallback to a different model after outcomes.

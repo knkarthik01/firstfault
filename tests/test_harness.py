@@ -44,6 +44,8 @@ def test_test_split_is_locked_until_the_preregistration_is_final(tmp_path, monke
     monkeypatch.setattr(harness, "PREREG", draft)
     with pytest.raises(SystemExit, match="locked"):
         harness.main(["--split", "test", "--estimate"])
+    with pytest.raises(SystemExit, match="locked"):
+        harness.main(["--split", "kc", "--estimate"])
     draft.write_text("Status: FINAL (2026-11-13)\n", encoding="utf-8")
     assert harness.prereg_is_final(draft)
 
@@ -176,3 +178,12 @@ def test_ess_refused_needs_cant_tell_and_a_refusal_on_7337():
     assert analyze.ess_refused(inc("cant_tell", refused))
     assert not analyze.ess_refused(inc("storage_service", refused))
     assert not analyze.ess_refused(inc("cant_tell", refused.replace("7337", "38860")))
+
+def test_resume_rejects_different_decoding_settings(tmp_path):
+    out = tmp_path / "run"
+    args = ["--split", "kc", "--n-base", "1", "--model", "mock", "--out", str(out)]
+    assert harness.main(args) == 0
+    before = (out / "manifest.json").read_text()
+    with pytest.raises(SystemExit, match="incompatible resume field temperature"):
+        harness.main(args + ["--temperature", "0.5"])
+    assert (out / "manifest.json").read_text() == before

@@ -107,9 +107,13 @@ enterprise software systems, and its best configuration fully solved about 11\% 
 Riddell et al.\ sort reasoning traces from 48,000 simulated failure scenarios into 16 failure types,
 including confused provenance, temporal misordering and anchoring \citep{riddell2026}. Kim et al.\ find that
 agents treat the first anomaly they encounter as the root cause in 39.9\% of 1,675 runs \citep{kim2026}.
-This work studies microservices and natural incidents. \ff{} instead changes one factor per item, on Spark
-and Hadoop logs, and states for each change whether the answer should move. Appendix~\ref{app:vision}
-places these studies on a timeline.
+Recent work also addresses causal process evaluation directly: OpenRCA 2.0 uses
+fault-injection evidence to annotate propagation paths across 500 incidents and evaluates 11 frontier
+models \citep{fang2026openrca2}. These systems are complementary: propagation-path annotation measures
+whether a diagnosis is grounded in a verified chain, whereas \ff{} isolates diagnostic sensitivity to a
+prespecified perturbation by scoring matched versions with known invariance or change expectations.
+Our focus is synthetic Spark-on-YARN logs, not a claim to introduce behavioral testing or causal
+process supervision. Appendix~\ref{app:vision} places related studies on a timeline.
 
 \paragraph{Behavioral testing in NLP.} CheckList organizes tests by whether an edit should or should not
 change a prediction \citep{ribeiro2020checklist}, and contrast sets apply small expert edits that change the

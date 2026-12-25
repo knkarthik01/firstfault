@@ -1,0 +1,104 @@
+name: Known-cause CPU feasibility pilot (v2)
+# One-time research-branch benchmark, not a scheduled or production compute job.
+on:
+  push:
+    branches: ["research/v2-free-sprint"]
+    paths: [".github/workflows/kc-cpu-pilot.yml"]
+
+permissions:
+  contents: read
+concurrency:
+  group: kc-cpu-v2-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    if: github.repository == 'knkarthik01/firstfault' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - label: qwen3-4b-q4-cpu
+            repo: Qwen/Qwen3-4B-GGUF
+            file: Qwen3-4B-Q4_K_M.gguf
+            revision: bc640142c66e1fdd12af0bd68f40445458f3869b
+          - label: phi4-mini-q4-cpu
+            repo: unsloth/Phi-4-mini-instruct-GGUF
+            file: Phi-4-mini-instruct-Q4_K_M.gguf
+            revision: 78eb92a46fc37e6b524df991ed9aca9bc6aa7b80
+    name: ${{ matrix.label }}
+    env:
+      LABEL: ${{ matrix.label }}
+      MODEL_REPO: ${{ matrix.repo }}
+      MODEL_FILE: ${{ matrix.file }}
+      MODEL_REV: ${{ matrix.revision }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install harness
+        run: pip install -q -e . huggingface_hub
+      - name: Download pinned CPU backend and weights
+        run: |
+          mkdir -p runs/kc-ci /tmp/llama
+          curl -fL --retry 3 https://github.com/ggml-org/llama.cpp/releases/download/b13712/llama-b13712-bin-ubuntu-x64.tar.gz -o /tmp/llama.tar.gz
+          echo 'd3c9ba3865eb52b2eea80f84a3185cf6a2cb4b5a80c8909d43f5eda2368bfeec  /tmp/llama.tar.gz' | sha256sum -c
+          tar -xzf /tmp/llama.tar.gz -C /tmp/llama
+          python - <<'PY'
+          import os
+          from huggingface_hub import hf_hub_download
+          path = hf_hub_download(os.environ["MODEL_REPO"], os.environ["MODEL_FILE"], revision=os.environ["MODEL_REV"],
+                                 local_dir="/tmp/models")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"MODEL_PATH={path}\n")
+          PY
+          {
+            echo "revision=$MODEL_REV"
+            lscpu
+            free -m
+            python -m pip freeze
+          } > runs/kc-ci/environment.txt
+      - name: Run greedy F2/P1 pilot
+        run: |
+          sha256sum "$MODEL_PATH" > runs/kc-ci/model.sha256
+          export LD_LIBRARY_PATH=/tmp/llama/llama-b13712
+          SERVER="$LD_LIBRARY_PATH/llama-server"
+          "$SERVER" --version >> runs/kc-ci/environment.txt 2>&1
+          "$SERVER" -m "$MODEL_PATH" --alias "$LABEL" --ctx-size 12288 --parallel 1 -t "$(nproc)" \
+            --port 8088 --host 127.0.0.1 --reasoning off --cache-type-k q8_0 --cache-type-v q8_0 \
+            --flash-attn on -b 256 -ub 128 > runs/kc-ci/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8088/health >/dev/null 2>&1; then break; fi
+            kill -0 "$server" || exit 1
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8088/health
+          # Leave time to upload partial outputs when the job is time-limited.
+          set +e
+          timeout --signal=TERM --kill-after=30s 285m python -u -m firstfault.harness \
+            --split kc --n-base 12 --seed 388 --formats F2 --prompts P1 \
+            --model "openai:$LABEL" --label "$LABEL" --model-revision "$MODEL_REV" \
+            --temperature 0 --max-tokens 1024 --base-url http://127.0.0.1:8088/v1 \
+            --workers 1 --timeout 1800 --out runs/kc-ci/model --max-usd 0 2>&1 | tee runs/kc-ci/harness.log
+          result=${PIPESTATUS[0]}
+          echo "$result" > runs/kc-ci/harness-exit.txt
+          exit "$result"
+      - name: Analyze saved replies
+        if: always()
+        run: |
+          if test -s runs/kc-ci/model/outputs.jsonl; then
+            python -m firstfault.kc --n-base 12 --seed 388 --out runs/kc-ci/analysis --runs runs/kc-ci/model
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kc-v2-${{ matrix.label }}
+          path: runs/kc-ci/
+          retention-days: 7
+          if-no-files-found: warn

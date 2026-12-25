@@ -104,3 +104,10 @@ def test_failed_server_is_retried_with_fallback_flags(tmp_path):
     status = json.loads((tmp_path / "out" / "status.json").read_text(encoding="utf-8"))
     assert status["phi4-mini"]["server"].startswith("failed to start")
     assert any("RuntimeError: no kernel" in line for line in status["phi4-mini"]["error"])
+
+
+def test_known_cause_plan():
+    configs = plan_runner.plan_configs("kc", "qwen3-4b", 120)
+    assert len(configs) == 1
+    assert configs[0].name("qwen3-4b") == "qwen3-4b-kc-120-F2-P1"
+    assert configs[0].variants == []

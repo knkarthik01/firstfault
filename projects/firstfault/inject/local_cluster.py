@@ -85,10 +85,21 @@ spark.stop()
 """
 
 
-def _pids(exec_id: str) -> list[int]:
+def _pids(exec_id: str, process_group: int) -> list[int]:
     out = subprocess.run(["pgrep", "-f", f"CoarseGrainedExecutorBackend.*--executor-id {exec_id} "],
                          capture_output=True, text=True).stdout.split()
-    return [int(p) for p in out]
+    pids = []
+    for raw in out:
+        pid = int(raw)
+        try:
+            if os.getpgid(pid) == process_group:
+                args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\x00")
+                if b"org.apache.spark.executor.CoarseGrainedExecutorBackend" in args and b"--executor-id" in args:
+                    if args[args.index(b"--executor-id") + 1] == exec_id.encode():
+                        pids.append(pid)
+        except (ProcessLookupError, FileNotFoundError, PermissionError, IndexError):
+            continue
+    return pids
 
 
 def main(argv=None) -> int:
@@ -121,8 +132,11 @@ def main(argv=None) -> int:
     driver_log = (a.out / "driver.log").open("w")
     started = time.time()
     proc = subprocess.Popen([a.python, str(work / "job.py"), a.fault, str(a.rows), str(a.sleep_ms), local_dir],
-                            stdout=driver_log, stderr=subprocess.STDOUT, env=env, cwd=work)
+                            stdout=driver_log, stderr=subprocess.STDOUT, env=env, cwd=work, start_new_session=True)
     injected_at, command, cleanup = None, None, None
+    injection_status = "not_applicable" if a.fault == "normal" else "not_confirmed"
+    injected_pids = []
+    map_finished = False
     if a.fault in ("sigterm", "kill_executor", "network_drop", "refused"):
         deadline = time.time() + 240
         port = None
@@ -131,24 +145,41 @@ def main(argv=None) -> int:
             m = re.search(rf"BlockManagerId\({a.target}, [^,]+, (\d+)", text)
             port = port or (m.group(1) if m else None)
             if re.search(r"ShuffleMapStage \d+ \(.*\) finished in", text):
+                map_finished = True
                 break
             time.sleep(0.2)
-        time.sleep(a.delay)
-        injected_at = time.time()
-        if a.fault in ("sigterm", "kill_executor"):
-            sig = signal.SIGTERM if a.fault == "sigterm" else signal.SIGKILL
-            pids = _pids(a.target)
-            for p in pids:
-                os.kill(p, sig)
-            command = f"kill -{sig.name} {' '.join(map(str, pids))} (executor {a.target})"
-        else:
-            rule = ["-p", "tcp", "--dport", str(port), "-j"] + (["DROP"] if a.fault == "network_drop" else
-                                                               ["REJECT", "--reject-with", "tcp-reset"])
-            subprocess.run(["iptables", "-I", "INPUT"] + rule, check=True)
-            command = "iptables -I INPUT " + " ".join(rule)
-            cleanup = ["iptables", "-D", "INPUT"] + rule
+        if map_finished and proc.poll() is None:
+            time.sleep(a.delay)
+            if a.fault in ("sigterm", "kill_executor"):
+                sig = signal.SIGTERM if a.fault == "sigterm" else signal.SIGKILL
+                pids = _pids(a.target, proc.pid)
+                for pid in pids:
+                    try:
+                        os.kill(pid, sig)
+                        injected_pids.append(pid)
+                    except ProcessLookupError:
+                        pass
+                if injected_pids:
+                    injected_at = time.time()
+                    injection_status = "signal_delivered"
+                    command = f"kill -{sig.name} {' '.join(map(str, injected_pids))} (executor {a.target})"
+            elif port is not None:
+                rule = ["-p", "tcp", "--dport", str(port), "-j"] + (["DROP"] if a.fault == "network_drop" else
+                                                                   ["REJECT", "--reject-with", "tcp-reset"])
+                subprocess.run(["iptables", "-I", "INPUT"] + rule, check=True)
+                injected_at = time.time()
+                injection_status = "rule_installed"
+                command = "iptables -I INPUT " + " ".join(rule)
+                cleanup = ["iptables", "-D", "INPUT"] + rule
     try:
         proc.wait(timeout=600)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
     finally:
         if cleanup:
             subprocess.run(cleanup, check=False)
@@ -156,6 +187,8 @@ def main(argv=None) -> int:
             subprocess.run(["umount", local_dir], check=False)
     driver_log.close()
     text = (a.out / "driver.log").read_text(errors="replace")
+    if a.fault in ("oom", "disk_full"):
+        injection_status = "workload_attempted"  # observed effect still needs log evidence
     app = re.search(r"(app-\d{14}-\d{4})", text)
     spark_home = subprocess.run([a.python, "-c", "import pyspark, os; print(os.path.dirname(pyspark.__file__))"],
                                 capture_output=True, text=True).stdout.strip()
@@ -168,7 +201,8 @@ def main(argv=None) -> int:
     host = re.search(r"Registering block manager ([\d.]+):\d+ with", text)
     manifest = {"fault": {"type": a.fault, "host": None, "executor": a.target if injected_at else None,
                           "injected_at": injected_at or started, "command": command,
-                          "expected_cause": EXPECTED[a.fault]},
+                          "expected_cause": EXPECTED[a.fault], "injection_status": injection_status,
+                          "injected_pids": injected_pids, "map_finished": map_finished},
                 "app_id": app.group(1) if app else None, "exit_code": proc.returncode, "submitted_at": started,
                 "cluster": "local-cluster[3,1,1024], Spark " + subprocess.run(
                     [a.python, "-c", "import pyspark; print(pyspark.__version__)"], capture_output=True,

@@ -23,15 +23,15 @@ Starts one vLLM server per GPU (Qwen3-4B on GPU 0, Phi-4-mini on GPU 1) and runs
 
 **Resuming** a plan that hit the deadline: *Add Input → Your Work →* this notebook's previous version, then set `RESUME_FROM` to the folder it shows (ending in `firstfault-runs`). Finished calls are skipped.
 
-The `test` plan refuses to start until `preregistration.md` is marked FINAL."""),
+The `test` and `kc` plans refuse to start until `preregistration.md` is marked FINAL."""),
     md("## Settings"),
-    code("""PLAN = "smoke"          # "smoke" | "speed" | "dev-check" | "test"
+    code("""PLAN = "kc"             # "smoke" | "speed" | "dev-check" | "test" | "kc"
 MODELS = "qwen3-4b phi4-mini"  # one per GPU (decision 0008)
-N_BASE = 240            # test base incidents; 120 is the pre-registered fallback
-DEADLINE_HOURS = 11.0   # Kaggle stops commits at 12 h; leave time to score and save
+N_BASE = 120            # known-cause base incidents; 360 items
+DEADLINE_HOURS = 5.0   # Kaggle stops commits at 12 h; leave time to score and save
 RESUME_FROM = ""        # e.g. "/kaggle/input/<previous-version>/firstfault-runs"
 REPO = "github.com/knkarthik01/firstfault.git"   # or your fork
-BRANCH = "main"
+BRANCH = "research/v2-free-sprint"
 VLLM_VERSION = "0.19.0" # change if Kaggle's CUDA driver is older than vLLM's torch build needs
 VLLM_EXTRA = ""         # extra `vllm serve` flags (empty: vLLM picks FlashInfer on a T4)
 VLLM_FALLBACK = "--attention-backend TRITON_ATTN"  # retried if a server fails to start; slower"""),

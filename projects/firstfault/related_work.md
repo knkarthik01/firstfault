@@ -68,3 +68,20 @@ As stated in the report (Section 2), with no claim of being first: FirstFault st
 - TORQUE: https://aclanthology.org/2020.emnlp-main.88
 - Corr2Cause: https://arxiv.org/abs/2306.05836
 - Loghub: https://arxiv.org/abs/2008.06448
+
+
+## Added December 25, 2026
+
+- [OpenRCA 2.0: From Outcome Labels to Causal Process Supervision](https://arxiv.org/abs/2606.27154)
+  (Fang et al., 2026). PAVE uses fault-injection records to annotate causal propagation
+  paths, with 500 cases and 11 frontier models. This overlaps our motivation to
+  evaluate evidence-grounded diagnosis beyond final labels. Our specific
+  proposed distinction is matched input interventions with expected label
+  invariance or change, not causal evaluation in general. A full methods-level
+  comparison is still needed before claiming priority.
+- [Reasoning about Multi-hop Fault Propagation with LLM Agents for Root Cause
+  Analysis in Cloud-based Systems](https://conf.researchr.org/details/forge-2026/forge-2026-papers/15/Reasoning-about-Multi-hop-Fault-Propagation-with-LLM-Agents-for-Root-Cause-Analysis-i)
+  (Riddell et al., FORGE 2026). The conference abstract describes a controlled
+  experimental framework for multi-hop RCA and sensitivity to input modalities.
+  The distinction cannot be framed as all prior work using only natural
+  incidents. Compare the full experimental interventions before submission.

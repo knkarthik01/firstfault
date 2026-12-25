@@ -41,7 +41,7 @@ The current Hadoop parser uses naive local-time conversion, infers host identity
 
 - Audit 50 items, including ambiguous gold labels and causal plausibility; seek a second engineer's review.
 - Run the Hadoop notebook and investigate the source-label limitations recorded in LOG.md. Parser tests on synthetic lines do not validate a real-log diagnosis task.
-- Finalize hypotheses, model versions, prompts, the dataset hash, and the pre-registration before test runs. The model harness and analysis script are built and tested with a stand-in model; no real model has been run.
+- The v1 model runs were completed in November 2026; see the paper and pre-registration. Freeze any new protocol before running models on its held-out split; keep mock predictions separate from model evidence.
 - Save raw model outputs and predictions; report invalid answers, evidence scores, uncertainty, paired effects, and intervals that account for shared base incidents.
 
 ## If a check fails
@@ -49,3 +49,13 @@ The current Hadoop parser uses naive local-time conversion, infers host identity
 Read the `FAIL` line in `runs/gate/report.md`. Confirm the same interpreter and installed extras are used, then reproduce with the documented seed and base count. Inspect the affected dev examples and implementation before changing a rule. Record a design change in LOG.md; follow the amendment policy once the pre-registration is frozen. Do not search test seeds or adjust thresholds simply to get a passing report.
 
 Generated logs and prediction files belong under ignored `runs/` or `data/`; commit only code, documentation, and derived charts. The SVGs can be regenerated from a local run, and their footer records the seed and dataset hash prefix.
+
+## Audit-corrected construction pilot
+
+`python -m firstfault.audit_v2 --out runs/audit-v2` rebuilds a separately seeded
+synthetic split with corrections to audited timeout, distractor, flood and
+external shuffle service issues. The service-port label rule requires F3's
+explicit service-port fact; frozen F2/P1 v1 prompts are unchanged. The adapted
+oracle is a construction check, not human validation. These are still the
+original six test story families, not new independently sampled failure
+families. Do not pool its results with v1.
