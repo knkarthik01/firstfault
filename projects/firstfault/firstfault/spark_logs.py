@@ -83,19 +83,22 @@ def parse_hadoop(text: str, host: str, component: str) -> list[tuple[float, str,
     return out
 
 
-def parse_yarn_logs(text: str) -> list[tuple[float, str, str, str, str]]:
+def parse_yarn_logs(text: str, container_executors: dict | None = None) -> list[tuple[float, str, str, str, str]]:
     """Split `yarn logs` output by container and parse each container's log lines."""
-    out, host, buf = [], None, []
+    out, host, buf, component = [], None, [], "executor"
+    container_executors = container_executors or {}
 
     def flush():
         if host and buf:
-            out.extend(parse_spark("\n".join(buf), host, "executor"))
+            out.extend(parse_spark("\n".join(buf), host, component))
 
     for raw in text.splitlines():
         m = CONTAINER.match(raw.strip())
         if m:
             flush()
             host, buf = m.group(2).split(":")[0], []
+            ex = container_executors.get(m.group(1))
+            component = f"executor {ex}" if ex is not None else "executor"
         elif raw.startswith(("LogType:", "LogLength:", "LogContents:", "Log Contents:", "LogLastModifiedTime:",
                              "End of LogType:", "LogAggregationType:", "=====")):
             continue
@@ -111,7 +114,8 @@ def build_incident(run: Path) -> Incident:
     if (run / "driver.log").exists():
         lines += parse_spark((run / "driver.log").read_text(encoding="utf-8", errors="replace"), "driver", "driver")
     if (run / "yarn-logs.txt").exists():
-        lines += parse_yarn_logs((run / "yarn-logs.txt").read_text(encoding="utf-8", errors="replace"))
+        lines += parse_yarn_logs((run / "yarn-logs.txt").read_text(encoding="utf-8", errors="replace"),
+                                 manifest.get("container_executor_map"))
     for f in sorted((run / "executors").glob("*.log")) if (run / "executors").exists() else []:
         lines += parse_spark(f.read_text(encoding="utf-8", errors="replace"),
                              manifest.get("executor_host") or "localhost", f"executor {f.stem}")

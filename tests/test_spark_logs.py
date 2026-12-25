@@ -124,3 +124,10 @@ def test_signal_marker_must_match_executor_target(tmp_path):
     by_id = {e.event_id: e for e in inc.events}
     assert by_id[inc.meta["gold"]["first_fault"][0]].component == "executor 2"
     assert inc.meta["observed_target_marker"] is True
+
+
+def test_yarn_container_to_executor_mapping_is_provenance_not_inferred():
+    rows = spark_logs.parse_yarn_logs(YARN, {"container_1700000000000_0007_01_000003": "7"})
+    assert rows[0][1] == "worker1"
+    assert rows[0][2] == "executor 7"
+    assert spark_logs.parse_yarn_logs(YARN)[0][2] == "executor"

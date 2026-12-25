@@ -156,3 +156,19 @@ Do not score proposal labels against unconfirmed injections; a 137 exit code
 alone does not establish the reason for the loss. All supported real-log labels
 are still provisional until an engineer confirms them. This is not multi-node
 or YARN validation.
+
+### 2026-12-25: containerized Spark-on-YARN feasibility (prospective)
+
+Attempt a normal control and one SIGTERM on an actual Spark 3.5.3 job running
+on Hadoop 3.3.6 YARN with one ResourceManager/NameNode and two separately
+addressed NodeManager/DataNode containers on a single disposable standard
+public CI VM. Use a pinned Apache Hadoop container image, Spark's pinned
+PySpark distribution, two executor allocations, and the same materialized
+reduce delay. Inject only a signal into the verified YARN executor Java PID
+belonging to the current application, after the map-stage marker. Never use
+host process kills, privileged containers, firewall changes or paid runners.
+Record the topology, YARN node list, application and container identities,
+signal delivery, logs, observed target marker, and final outcome. A failed
+cluster setup or injection remains a failed attempt. Separate container
+network identities are not independent physical machines. No model or
+accuracy claim without independently reviewed gold.

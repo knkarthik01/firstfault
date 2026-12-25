@@ -82,3 +82,27 @@ A failed injection, a workload without its target marker, or a failed
 records retain their logs, but their baseline comparison fields are null.
 A signal on another standalone executor is not a target marker. Even
 supported proposed labels are **not human-validated model accuracy**.
+
+## Hadoop parser/context audit
+
+`python -m firstfault.hadoop_audit --root data/raw/loghub/Hadoop --out runs/hadoop-audit`
+audits timestamp syntax, source-file host mentions, and retention of
+severity markers in a fixed prefix, using the original job-level labels.
+It reports aggregate results and the input-tree fingerprint without
+redistributing Loghub data. Unknown timestamped records are preserved by
+the updated parser instead of appended to earlier messages.
+`hadoop.load_job(..., host_policy="container_id")` preserves container-log
+identity rather than guessing the physical host from a mentioned hostname.
+Legacy first-mention mode remains available for reproducibility only;
+neither mode verifies source host or clock alignment. The label quality
+discussion and lack of causal-event annotations prohibit interpreting a
+job-level cause match as first-fault accuracy.
+
+## Human-review packet
+
+`python scripts/build_blind_audit.py /path/to/firstfault-blind-audit.html`
+produces the same 50-item frozen test audit as the existing packet but
+requires an independent first-fault and cause judgment before revealing the
+generated label. Exported reviews use the existing A01--A50 item IDs, plus
+the blinded diagnosis and dataset hash. It is offline; no results leave
+the browser unless the reviewer exports and shares them.
