@@ -1,0 +1,15 @@
+FirstFault
+Copyright 2026 Karthik Prabhakar Subbakrishna
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Synthetic datasets generated with this code and released by the author
+(for example, the test set and saved model replies attached to a release)
+are licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+
+Log wording in projects/firstfault/firstfault/messages.py follows messages in
+Apache Spark and Apache Hadoop (Apache License 2.0); each entry records the
+source file and line it was checked against.
+
+Third-party datasets, such as Loghub, are not included in this repository.
+They are downloaded by scripts/fetch_loghub.py and remain under their own licenses.

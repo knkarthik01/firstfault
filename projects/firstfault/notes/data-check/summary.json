@@ -1,0 +1,96 @@
+{
+  "hadoop": {
+    "label_counts": {
+      "WordCount|Normal": 3,
+      "WordCount|Machine down": 13,
+      "WordCount|Network disconnection": 4,
+      "WordCount|Disk full": 5,
+      "PageRank|Normal": 8,
+      "PageRank|Machine down": 15,
+      "PageRank|Network disconnection": 3,
+      "PageRank|Disk full": 4
+    },
+    "jobs_with_files": 55,
+    "labeled_without_files": [],
+    "unlabeled_with_files": [],
+    "lines_by_label": {
+      "Normal": [
+        1800,
+        1808,
+        1899,
+        1937,
+        2059,
+        2121,
+        2160,
+        2196,
+        2406,
+        3043,
+        3996
+      ],
+      "Machine down": [
+        1856,
+        2188,
+        2218,
+        2253,
+        2356,
+        2642,
+        2722,
+        2831,
+        2835,
+        2901,
+        3036,
+        3098,
+        3141,
+        3320,
+        3410,
+        3515,
+        3930,
+        3971,
+        4057,
+        4197,
+        4209,
+        4237,
+        4566,
+        4739,
+        4766,
+        5706,
+        6030,
+        8230
+      ],
+      "Network disconnection": [
+        1914,
+        2748,
+        2863,
+        3628,
+        62566,
+        63612,
+        100648
+      ],
+      "Disk full": [
+        1738,
+        1748,
+        2780,
+        3003,
+        3365,
+        3708,
+        3737,
+        3856,
+        4011
+      ]
+    }
+  },
+  "issue_56": {
+    "title": "Incorrect Labels in Hadoop Log Data",
+    "state": "closed"
+  },
+  "spark": {
+    "counts": {},
+    "examples": {}
+  },
+  "scope": "Hadoop descriptive data audit; no model inference; optional Spark scan not run.",
+  "provenance": {
+    "source": "https://zenodo.org/records/8196385",
+    "file_tree_sha256": "9ee2ba551711d32463560fcf00731cdaddd3a6056fbf8da782f8797df60f11e6",
+    "python": "3.12.7"
+  }
+}

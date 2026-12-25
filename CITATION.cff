@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use FirstFault, please cite it as below."
+title: "FirstFault: behavioral tests for first-fault diagnosis in distributed job logs"
+abstract: >-
+  A benchmark that tests whether language models find the first fault in distributed-job logs by
+  following event order and data links, or by reacting to the loudest errors. Synthetic Spark-on-YARN
+  incidents come in matched versions that change exactly one thing, with gold answers known by construction.
+type: software
+authors:
+  - family-names: Subbakrishna
+    given-names: Karthik Prabhakar
+repository-code: "https://github.com/knkarthik01/firstfault"
+license: Apache-2.0
+version: 1.0.0
+keywords:
+  - root cause analysis
+  - log analysis
+  - large language models
+  - behavioral testing
+  - benchmark
+  - Apache Spark
+  - distributed systems
+preferred-citation:
+  type: report
+  title: "Follow the Cause, Not the Noise: Behavioral Tests for First-Fault Diagnosis in Distributed Job Logs"
+  authors:
+    - family-names: Subbakrishna
+      given-names: Karthik Prabhakar
+  year: 2026
+  url: "https://github.com/knkarthik01/firstfault"

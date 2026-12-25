@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="352" viewBox="0 0 860 352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>First-fault reasoning: does an AI diagnosis follow the cause or the noise?</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="860" height="352" fill="#ffffff"/>
+
+  <text x="20" y="30" font-size="17" font-weight="700" fill="#0f172a">Does an AI diagnosis follow the cause, or the noise?</text>
+
+  <!-- 1. the incident -->
+  <rect x="20" y="48" width="252" height="184" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="34" y="72" font-size="13" font-weight="700" fill="#0f172a">A failed job's logs</text>
+  <rect x="32" y="84" width="228" height="40" rx="6" fill="#fde2e1" stroke="#b42318"/>
+  <text x="42" y="100" font-size="12" font-weight="700" fill="#7a1a12">① quiet, first: the real fault</text>
+  <text x="42" y="116" font-size="11.5" fill="#3b0d0c">host16 · memory limit, container killed</text>
+  <rect x="32" y="132" width="228" height="40" rx="6" fill="#fff3d6" stroke="#b7791f"/>
+  <text x="42" y="148" font-size="12" font-weight="700" fill="#7a5408">② loud, repeated ×150</text>
+  <text x="42" y="164" font-size="11.5" fill="#3d2a05">host8 · failed to fetch block</text>
+  <rect x="32" y="180" width="228" height="40" rx="6" fill="#eef0f3" stroke="#64748b"/>
+  <text x="42" y="196" font-size="12" font-weight="700" fill="#334155">③ what the user sees</text>
+  <text x="42" y="212" font-size="11.5" fill="#1f2937">driver · stage resubmitted</text>
+
+  <line x1="276" y1="140" x2="306" y2="140" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 2. matched versions -->
+  <text x="312" y="44" font-size="12" font-weight="700" fill="#334155">Matched versions of the same incident</text>
+  <rect x="312" y="52" width="244" height="86" rx="10" fill="#dbe7fe" stroke="#2563eb"/>
+  <text x="326" y="74" font-size="13" font-weight="700" fill="#0b1f4d">Answer should CHANGE</text>
+  <text x="326" y="94" font-size="11.5" fill="#0b1f4d">order swap: a different fault comes first</text>
+  <text x="326" y="111" font-size="11.5" fill="#0b1f4d">link swap: the data came from elsewhere</text>
+  <text x="326" y="128" font-size="11.5" fill="#0b1f4d">missing evidence: say "can't tell"</text>
+  <rect x="312" y="146" width="244" height="86" rx="10" fill="#d5f0ec" stroke="#0f766e"/>
+  <text x="326" y="168" font-size="13" font-weight="700" fill="#06302b">Answer should STAY</text>
+  <text x="326" y="188" font-size="11.5" fill="#06302b">red herring: one harmless early error</text>
+  <text x="326" y="205" font-size="11.5" fill="#06302b">flood: the loud line repeated ×10–150</text>
+  <text x="326" y="222" font-size="11.5" fill="#06302b">rename: new hosts and wording</text>
+
+  <line x1="560" y1="140" x2="590" y2="140" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 3. the check -->
+  <rect x="594" y="48" width="246" height="184" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="608" y="72" font-size="13" font-weight="700" fill="#0f172a">AI diagnosis, scored per pair</text>
+  <text x="608" y="92" font-size="11.5" fill="#334155">answer: first fault + cause +</text>
+  <text x="608" y="108" font-size="11.5" fill="#334155">the log lines that support it</text>
+  <text x="608" y="134" font-size="12" font-weight="700" fill="#15803d">✓ follows the cause</text>
+  <text x="620" y="150" font-size="11.5" fill="#1f2937">moves when the cause moves,</text>
+  <text x="620" y="165" font-size="11.5" fill="#1f2937">holds when only noise changes</text>
+  <text x="608" y="190" font-size="12" font-weight="700" fill="#b42318">✗ follows the noise</text>
+  <text x="620" y="206" font-size="11.5" fill="#1f2937">blames the loudest or most</text>
+  <text x="620" y="221" font-size="11.5" fill="#1f2937">repeated line</text>
+
+  <!-- cost lever -->
+  <rect x="20" y="252" width="820" height="84" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="5 4"/>
+  <text x="34" y="275" font-size="13" font-weight="700" fill="#0f172a">Where the cost goes (measured on synthetic incidents, no model)</text>
+  <text x="34" y="296" font-size="12" fill="#1f2937">A diagnosis needs a median 6% of the log lines; the rest is repetition and routine chatter. Restructuring alone saves nothing</text>
+  <text x="34" y="313" font-size="12" fill="#1f2937">(timeline + links is 1.5% longer). The lever is filtering before the model, then rerunning the "missing evidence" test to prove</text>
+  <text x="34" y="330" font-size="12" fill="#1f2937">the filter kept the quiet first fault.</text>
+</svg>

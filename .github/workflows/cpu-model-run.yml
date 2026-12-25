@@ -1,0 +1,264 @@
+name: cpu-model-run
+
+# Dev-split model runs on GitHub's CPU runners, for prompt work when no free GPU is available.
+# Serves a quantized open-weight model with llama.cpp's OpenAI-compatible server and runs
+# firstfault.harness against it, one job per prompt. Settings live in .github/cpu-run.json.
+#
+# Trigger: push to a branch named cpu-run/<anything>. Results are posted as a comment on that
+# branch's open pull request; raw outputs are kept as workflow artifacts.
+# The split is fixed to dev here on purpose: test runs stay on the GPU notebook after the
+# pre-registration is FINAL.
+
+on:
+  push:
+    branches: ["cpu-run/**"]
+    paths:
+      - ".github/cpu-run.json"
+      - ".github/workflows/cpu-model-run.yml"
+      - "projects/firstfault/prompts/**"
+      - "projects/firstfault/firstfault/**"
+      - "scripts/cpu_run_comment.py"
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: cpu-model-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      cfg: ${{ steps.c.outputs.cfg }}
+      matrix: ${{ steps.c.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        # one job per (prompt, group of test types); groups keep the slow flood prompts apart
+        run: |
+          echo "cfg=$(jq -c . .github/cpu-run.json)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c '[.prompts[] as $p | (.variant_groups // [[]]) | to_entries[] |
+                {prompt: $p, group: "g\(.key)", variants: (.value | join(" "))}]' .github/cpu-run.json)" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: config
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.config.outputs.matrix) }}
+    name: run (${{ matrix.prompt }} ${{ matrix.group }})
+    env:
+      CFG: ${{ needs.config.outputs.cfg }}
+      PROMPT: ${{ matrix.prompt }}
+      GROUP: ${{ matrix.group }}
+      VARIANTS: ${{ matrix.variants }}
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install -q -e . huggingface_hub
+
+      - name: Progress reporter (updates a PR comment every 2 minutes)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME&state=open" --jq '.[0].number // empty')
+          if [ -z "$PR" ]; then echo "no open PR; no progress comment"; exit 0; fi
+          export PROGRESS_CID=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            -f body="Progress: $PROMPT $GROUP ($VARIANTS) starting, run $GITHUB_RUN_ID" --jq .id)
+          cat > /tmp/reporter.sh <<'EOF'
+          while true; do
+            sleep 120
+            D=$(ls -d runs/cpu/*/ 2>/dev/null | head -1)
+            N=$(cat runs/cpu/*/outputs.jsonl 2>/dev/null | wc -l)
+            {
+              if [ "$N" -gt 0 ]; then
+                python scripts/cpu_run_comment.py $D --out /tmp/partial.md > /dev/null 2>&1 && cat /tmp/partial.md
+              fi
+              echo; echo "### Progress: $PROMPT $GROUP ($VARIANTS), run $GITHUB_RUN_ID"; echo
+              echo "updated $(date -u +%T) UTC; $N replies saved"; echo; echo '```'
+              free -m | head -2
+              echo "--- memory samples"; tail -n 4 /tmp/mem.log 2>/dev/null
+              echo "--- llama-server"; tail -n 4 /tmp/llama-server.log 2>/dev/null | cut -c1-200
+              echo "--- job"; tail -n 6 /tmp/job.log 2>/dev/null | cut -c1-200
+              echo "--- kernel"; sudo dmesg 2>/dev/null | grep -iE "out of memory|oom|killed process" | tail -n 5
+              echo '```'
+            } > /tmp/progress.md
+            head -c 64000 /tmp/progress.md > /tmp/progress.cut.md
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$PROGRESS_CID" -F body=@/tmp/progress.cut.md > /dev/null 2>&1 || true
+          done
+          EOF
+          nohup bash /tmp/reporter.sh > /tmp/reporter.log 2>&1 &
+
+      - name: Runner
+        run: |
+          exec > >(tee -a /tmp/job.log) 2>&1
+          echo "CPUS=$(nproc)" >> "$GITHUB_ENV"
+          echo "CPU_MODEL=$(lscpu | sed -n 's/^Model name: *//p' | head -1)" >> "$GITHUB_ENV"
+          echo "MEM_GB=$(free -g | awk '/Mem:/{print $2}')" >> "$GITHUB_ENV"
+          nproc; free -g
+
+      - name: llama.cpp (prebuilt CPU binaries)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          exec > >(tee -a /tmp/job.log) 2>&1
+          WANT=$(echo "$CFG" | jq -r .llama_cpp_tag)
+          # plain CPU build for Linux x86-64 (not Vulkan/CUDA/ROCm/SYCL/OpenVINO); zip or tar.gz.
+          # "|| true": with pipefail, a grep that matches nothing would end the step silently.
+          pick() { gh release view "$1" --repo ggml-org/llama.cpp --json assets -q '.assets[].name' 2>/dev/null \
+                   | { grep -iE 'ubuntu|linux' | grep -iE 'x64|x86_64|amd64' \
+                       | grep -viE 'vulkan|cuda|rocm|hip|sycl|openvino|kleidi|s390|arm|musa|cann' | head -1; } || true; }
+          TAG=""; ASSET=""
+          if [ "$WANT" = "latest" ]; then
+            for T in $(gh release list --repo ggml-org/llama.cpp --limit 40 --json tagName -q '.[].tagName'); do
+              A=$(pick "$T"); if [ -n "$A" ]; then TAG=$T; ASSET=$A; break; fi
+            done
+          else
+            TAG=$WANT; ASSET=$(pick "$WANT")
+          fi
+          mkdir -p /tmp/llama
+          if [ -n "$ASSET" ]; then
+            echo "llama.cpp $TAG asset: $ASSET"
+            gh release download "$TAG" --repo ggml-org/llama.cpp --pattern "$ASSET" --dir /tmp/llama
+            case "$ASSET" in
+              *.zip) unzip -q "/tmp/llama/$ASSET" -d /tmp/llama ;;
+              *.tar.gz|*.tgz) tar -xzf "/tmp/llama/$ASSET" -C /tmp/llama ;;
+              *) echo "unknown archive type: $ASSET"; exit 1 ;;
+            esac
+            SERVER=$(find /tmp/llama -name llama-server -type f | head -1)
+          fi
+          if [ -z "${SERVER:-}" ]; then
+            echo "no prebuilt Linux CPU llama-server found; building from source"
+            REF=$([ "$WANT" = "latest" ] && echo master || echo "$WANT")
+            git clone -q --depth 1 --branch "$REF" https://github.com/ggml-org/llama.cpp /tmp/llama-src
+            cmake -S /tmp/llama-src -B /tmp/llama-src/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON \
+              -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF > /tmp/cmake.log
+            cmake --build /tmp/llama-src/build --target llama-server -j "$(nproc)" > /tmp/build.log || { tail -n 40 /tmp/build.log; exit 1; }
+            SERVER=$(find /tmp/llama-src/build -name llama-server -type f | head -1)
+            TAG="source@$(git -C /tmp/llama-src rev-parse --short HEAD)"
+          fi
+          echo "llama-server: $SERVER ($TAG)"
+          chmod +x "$SERVER"
+          echo "SERVER=$SERVER" >> "$GITHUB_ENV"
+          echo "LLAMA_TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Model weights
+        run: |
+          exec > >(tee -a /tmp/job.log) 2>&1
+          python - <<'EOF'
+          import json, os
+          from huggingface_hub import HfApi, hf_hub_download
+          cfg = json.loads(os.environ["CFG"])
+          info = HfApi().model_info(cfg["gguf_repo"])
+          names = [s.rfilename for s in info.siblings]
+          name = cfg["gguf_file"] if cfg["gguf_file"] in names else \
+              next((n for n in names if n.endswith(cfg.get("gguf_quant", "Q4_K_M") + ".gguf")), None)
+          if name is None:
+              raise SystemExit(f"{cfg['gguf_file']} not in {cfg['gguf_repo']}; .gguf files: "
+                               f"{[n for n in names if n.endswith('.gguf')]}")
+          path = hf_hub_download(cfg["gguf_repo"], name, revision=info.sha, local_dir="/tmp/models")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"MODEL_PATH={path}\nMODEL_FILE={name}\nMODEL_SHA={info.sha}\n")
+          EOF
+
+      - name: Start llama-server
+        run: |
+          exec > >(tee -a /tmp/job.log) 2>&1
+          CTX=$(echo "$CFG" | jq -r .ctx)
+          export LD_LIBRARY_PATH="$(dirname "$SERVER")"
+          # Memory: the runner has 7 GB. An 8-bit KV cache (needs flash attention) and smaller
+          # batches roughly halve llama-server's footprint at a ~20k context.
+          if "$SERVER" --help 2>&1 | grep -q -- '--flash-attn \[on|off|auto\]'; then FA=(-fa on); else FA=(-fa); fi
+          nohup "$SERVER" -m "$MODEL_PATH" -c "$CTX" --jinja -t "$(nproc)" -np 1 --port 8080 \
+            "${FA[@]}" -ctk q8_0 -ctv q8_0 -b 512 -ub 256 > /tmp/llama-server.log 2>&1 &
+          # sample memory every 30 s so a crash can be diagnosed from the logs
+          nohup bash -c 'while true; do echo "$(date +%T) $(free -m | awk "/Mem:/{print \"used \" \$3 \" MB, avail \" \$7 \" MB\"}")"; sleep 30; done' > /tmp/mem.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf localhost:8080/health > /dev/null && break; sleep 5; done
+          curl -sf localhost:8080/health || { tail -n 60 /tmp/llama-server.log; exit 1; }
+          tail -n 5 /tmp/llama-server.log
+
+      - name: Run harness (dev split only)
+        run: |
+          exec > >(tee -a /tmp/job.log) 2>&1
+          LABEL=$(echo "$CFG" | jq -r .label)
+          N=$(echo "$CFG" | jq -r .n_base)
+          FORMATS=$(echo "$CFG" | jq -r '.formats | join(" ")')
+          EXTRA=$(echo "$CFG" | jq -c '.extra_body // empty')
+          ARGS=(--split dev --n-base "$N" --model "openai:$MODEL_FILE" --label "$LABEL"
+                --base-url http://localhost:8080/v1 --formats $FORMATS --prompts "$PROMPT"
+                --max-tokens 1024 --temperature 0 --model-revision "$MODEL_SHA"
+                --workers 1 --timeout 3000 --out "runs/cpu/$LABEL-$PROMPT-$GROUP")
+          if [ -n "$EXTRA" ]; then ARGS+=(--extra-body "$EXTRA"); fi
+          if [ -n "$VARIANTS" ]; then ARGS+=(--variants $VARIANTS); fi
+          START=$(date +%s)
+          python -m firstfault.harness "${ARGS[@]}" || echo "some calls failed; they are skipped in scoring"
+          jq -n --arg prompt "$PROMPT $GROUP" --arg model "$MODEL_FILE" --arg repo "$(echo "$CFG" | jq -r .gguf_repo)" \
+                --arg sha "$MODEL_SHA" --arg llama "$LLAMA_TAG" --arg cpus "$CPUS" --arg cpu "$CPU_MODEL" \
+                --arg mem "$MEM_GB" --arg secs "$(( $(date +%s) - START ))" \
+                '{prompt:$prompt, model:$model, repo:$repo, revision:$sha, llama_cpp:$llama,
+                  runner:($cpus + " vCPU, " + $mem + " GB, " + $cpu), job_seconds:($secs|tonumber)}' \
+                > "runs/cpu/$LABEL-$PROMPT-$GROUP/cpu_job.json"
+
+      - name: Keep logs
+        if: always()
+        run: |
+          D="runs/cpu/$(echo "$CFG" | jq -r .label)-$PROMPT-$GROUP"; mkdir -p "$D"
+          cp /tmp/job.log "$D/job.log" 2>/dev/null || true
+          tail -n 200 /tmp/llama-server.log > "$D/llama-server.log" 2>/dev/null || true
+          tail -n 40 /tmp/mem.log > "$D/mem.log" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: run-${{ matrix.prompt }}-${{ matrix.group }}
+          path: runs/cpu
+          retention-days: 30
+
+  report:
+    needs: [config, run]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install -q -e .
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Build comment
+        run: |
+          shopt -s nullglob
+          RUNS=(artifacts/*/*/)
+          JOBS=(artifacts/*/*/cpu_job.json)
+          META=()
+          if [ ${#JOBS[@]} -gt 0 ]; then
+            jq -s '{model: (.[0].repo + " / " + .[0].model), revision: .[0].revision, llama_cpp: .[0].llama_cpp,
+                    runner: .[0].runner, job_minutes: (map("\(.prompt): \(.job_seconds/60|floor)") | join(", ")),
+                    commit: $ENV.GITHUB_SHA}' "${JOBS[@]}" > meta.json
+            META=(--meta meta.json)
+          fi
+          if [ ${#RUNS[@]} -gt 0 ]; then
+            python scripts/cpu_run_comment.py "${RUNS[@]}" "${META[@]}" --out comment.md
+          else
+            printf '## CPU dev run\n\nNo job uploaded anything; see %s/%s/actions/runs/%s\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > comment.md
+          fi
+      - name: Post to the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME&state=open" --jq '.[0].number // empty')
+          if [ -z "$PR" ]; then echo "no open PR for $GITHUB_REF_NAME"; cat comment.md; exit 0; fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md --jq .html_url

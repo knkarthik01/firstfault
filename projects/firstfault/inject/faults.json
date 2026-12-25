@@ -1,0 +1,31 @@
+{
+  "_comment": "One injected fault per run. {host} is the target worker; {exec_pattern} matches an executor JVM. Commands run on the target through the access prefix in cluster.json. Expected causes follow TASK_SPEC; the adapter (firstfault.spark_logs) proposes the gold answer and a person confirms it.",
+  "normal": {"inject": null, "expected_cause": "no_fault"},
+  "memory_limit": {
+    "submit_conf": {"spark.executor.memory": "1g", "spark.executor.memoryOverhead": "384m"},
+    "workload_args": ["--hog-mb", "1500"],
+    "inject": null,
+    "expected_cause": "memory",
+    "note": "No command: the workload's python workers allocate past the container limit, so YARN kills the container."
+  },
+  "sigterm": {"inject": "pkill -TERM -f '{exec_pattern}' --oldest", "expected_cause": "process_lost"},
+  "kill_executor": {"inject": "pkill -KILL -f '{exec_pattern}' --oldest", "expected_cause": "process_lost or cant_tell, from what YARN logs"},
+  "disk_full": {
+    "inject": "fallocate -l $(df --output=avail -B1 {local_dir} | tail -1) {local_dir}/firstfault-fill",
+    "cleanup": "rm -f {local_dir}/firstfault-fill",
+    "expected_cause": "disk"
+  },
+  "network_delay": {
+    "inject": "tc qdisc add dev {iface} root netem delay 150000ms",
+    "cleanup": "tc qdisc del dev {iface} root",
+    "expected_cause": "network",
+    "note": "Needs NET_ADMIN on the target. 150 s is longer than spark.network.timeout's default (120 s)."
+  },
+  "shuffle_service_down": {
+    "inject": "iptables -I INPUT -p tcp --dport 7337 -j REJECT --reject-with tcp-reset",
+    "cleanup": "iptables -D INPUT -p tcp --dport 7337 -j REJECT --reject-with tcp-reset",
+    "submit_conf": {"spark.shuffle.service.enabled": "true", "spark.dynamicAllocation.enabled": "false"},
+    "expected_cause": "storage_service",
+    "note": "Refuses connections to the external shuffle service, the case decision 0011 relabels storage_service."
+  }
+}

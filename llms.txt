@@ -1,0 +1,31 @@
+# FirstFault
+
+> A benchmark that tests whether language models find the first fault in distributed-job logs by following event order and data links, or by reacting to the loudest errors. Synthetic Spark-on-YARN incidents come in matched versions that change exactly one thing; gold answers are known by construction; answer-changing tests are scored in pairs. v1 (Dec 2026) includes a pre-registered evaluation of Qwen3-4B and Phi-4-mini on 1,504 held-out items and a paper.
+
+Everything runs on a laptop: `pip install -e ".[dev,baselines,charts]"`, then `make test`, `make gate`, `make demo`. Generated data goes to the git-ignored `runs/` and is never committed. The v1 test set is frozen by a test. Agents should read AGENTS.md before making changes.
+
+## Start here
+
+- [README](https://github.com/knkarthik01/firstfault/blob/main/README.md): what it is, results, quickstart, repository map, glossary
+- [AGENTS.md](https://github.com/knkarthik01/firstfault/blob/main/AGENTS.md): commands, hard rules, and where common changes go
+- [Paper (PDF)](https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/report/firstfault.pdf): methods, results, limitations
+
+## Benchmark definition
+
+- [Task specification](https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/TASK_SPEC.md): causes, gold rules, test types, scoring
+- [Pre-registration](https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/preregistration.md): hypotheses and planned comparisons, frozen before the test run
+- [Worked example](https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/notes/example_incident.md): one incident and its matched versions
+- [Validation and limits](https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/VALIDATION.md): what the checks show and what they don't
+
+## Extending
+
+- [Contributing](https://github.com/knkarthik01/firstfault/blob/main/CONTRIBUTING.md): add a failure story, a matched change, a model, a baseline, or a real-log adapter
+- [Roadmap](https://github.com/knkarthik01/firstfault/blob/main/ROADMAP.md): benchmark v2, real faults, more models, other systems, a triage tool, repair; cost per correct cause
+- [Decisions](https://github.com/knkarthik01/firstfault/blob/main/docs/decisions/README.md): why each design choice was made
+
+## Optional
+
+- [Lab log](https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/LOG.md): dated notes, including problems found and fixed
+- [Operational guide](https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/OPERATIONS.md): how the task relates to an engineer's next investigation
+- [Related work](https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/related_work.md)
+- [Idea note](https://github.com/knkarthik01/firstfault/blob/main/docs/ideas/first-fault-reasoning/README.md): the matched-version method in general terms

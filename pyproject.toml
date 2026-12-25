@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "firstfault"
+version = "1.0.0"
+description = "Behavioral tests for first-fault diagnosis in distributed job logs: does an AI follow the cause or the noise?"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Karthik Prabhakar Subbakrishna" }]
+keywords = ["root cause analysis", "log analysis", "llm evaluation", "behavioral testing", "benchmark", "spark", "distributed systems"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: System :: Distributed Computing",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/knkarthik01/firstfault"
+Paper = "https://github.com/knkarthik01/firstfault/blob/main/projects/firstfault/report/firstfault.pdf"
+Issues = "https://github.com/knkarthik01/firstfault/issues"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pre-commit>=3"]
+baselines = ["scikit-learn>=1.3"]   # cheat detector only
+charts = ["matplotlib>=3.7", "cairosvg>=2.7"]  # optional: re-score saved predictions, draw SVGs, PDF figures for the report
+notebooks = ["nbformat>=5", "nbclient>=0.10", "ipykernel>=6", "requests>=2", "matplotlib>=3.7,<3.11"]
+# The model harness (firstfault.harness) calls model APIs with the standard library only.
+
+[tool.setuptools.packages.find]
+where = ["core", "projects/firstfault"]
+include = ["sysreason*", "firstfault*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["core", "projects/firstfault"]

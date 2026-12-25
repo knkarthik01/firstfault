@@ -1,0 +1,45 @@
+# --- Data: never committed (rebuild from seed or download scripts) ---
+data/
+runs/
+*.parquet
+*.jsonl.gz
+*.log
+*.log.*
+!**/notes/*.md
+
+# --- Secrets ---
+.env
+.env.*
+*.pem
+*.key
+*credentials*
+*secret*
+!**/test_*secret*.py
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- LaTeX build files ---
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+~$*

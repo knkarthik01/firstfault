@@ -1,0 +1,27 @@
+{
+  "label": "phi4-mini-q4-cpu",
+  "gguf_repo": "unsloth/Phi-4-mini-instruct-GGUF",
+  "gguf_file": "Phi-4-mini-instruct-Q4_K_M.gguf",
+  "gguf_quant": "Q4_K_M",
+  "n_base": 1,
+  "formats": [
+    "F2"
+  ],
+  "prompts": [
+    "P2"
+  ],
+  "ctx": 20480,
+  "llama_cpp_tag": "latest",
+  "variant_groups": [
+    [
+      "original"
+    ],
+    [
+      "order_swap"
+    ],
+    [
+      "red_herring"
+    ]
+  ],
+  "_note": "Flood versions are left out on CPU (several times longer). Nov 12: P2-only recheck of the 'a few words per timeline line' wording on the 3 dev items that failed the previous check."
+}
