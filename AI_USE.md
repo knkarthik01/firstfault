@@ -9,3 +9,13 @@ AI assistants helped build this repository. This file says what they did and how
 - **How their work was checked.** Tests and the validity gate run in CI on every change. The structure oracle must score 100%. Log wording is traced to Spark and Hadoop source by file and line. Charts and tables are re-scored from saved predictions. Every citation was checked against its source.
 
 Commits are authored under the maintainer's name, including changes an AI tool drafted. The 50-item label audit is so far an AI first pass; the paper says so.
+
+### 2026-12-25 research branch (not merged)
+
+At the author's request, Codex investigated reviewer concerns, drafted
+separately versioned benchmark construction changes, implemented bounded
+free-compute experiments and re-ran tests. The sprint code and proposed
+real-log labels remain subject to the author's review. The author has not
+yet completed an independent human label audit; these AI-generated changes
+and structural checks are not a substitute for one. No private/customer data
+or credentials are included in the branch or artifacts.

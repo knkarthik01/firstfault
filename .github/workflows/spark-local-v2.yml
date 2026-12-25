@@ -1,0 +1,62 @@
+name: FirstFault standalone Spark validation v2
+on:
+  push:
+    branches: ["research/v2-free-sprint"]
+    paths: [".github/workflows/spark-local-v2.yml"]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    if: github.repository == 'knkarthik01/firstfault' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    env:
+      SPARK_LOCAL_IP: "127.0.0.1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -q -e . pyspark==3.5.3
+      - name: Six isolated attempts, retaining failures and recovery
+        run: |
+          mkdir -p runs/real-ci
+          java -version > runs/real-ci/java-version.txt 2>&1
+          python -m pip freeze > runs/real-ci/python-environment.txt
+          for attempt in normal-1 normal-2 sigterm-1 sigterm-2 kill_executor-1 oom-1; do
+            fault=${attempt%-*}
+            rows=300000
+            if [[ "$fault" == oom ]]; then rows=3000000; fi
+            # Workload/signal faults only; no root, disk mounting, or firewall rules.
+            set +e
+            python projects/firstfault/inject/local_cluster.py --fault "$fault" --rows "$rows" \
+              --out "runs/real-ci/$attempt" --map-timeout 120 --job-timeout 300 \
+              > "runs/real-ci/$attempt.log" 2>&1
+            code=$?
+            set -e
+            echo "$attempt $code" | tee -a runs/real-ci/attempts.txt
+            if [[ -f "runs/real-ci/$attempt/manifest.json" ]]; then
+              python -m firstfault.spark_logs "runs/real-ci/$attempt" || true
+            fi
+          done
+      - name: Summarize proposed labels (not human validated)
+        if: always()
+        run: |
+          dirs=()
+          for manifest in runs/real-ci/*/manifest.json; do
+            [[ -f "$manifest" ]] && dirs+=("$(dirname "$manifest")")
+          done
+          if (( ${#dirs[@]} )); then
+            python -m firstfault.spark_logs "${dirs[@]}" --summary runs/real-ci/report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firstfault-spark-v2
+          path: runs/real-ci/
+          retention-days: 7
+          if-no-files-found: warn

@@ -59,3 +59,26 @@ explicit service-port fact; frozen F2/P1 v1 prompts are unchanged. The adapted
 oracle is a construction check, not human validation. These are still the
 original six test story families, not new independently sampled failure
 families. Do not pool its results with v1.
+
+## Diverse known-cause construction pilot
+
+`python -m firstfault.kc_diverse --out runs/kc-diverse` builds a separately
+seeded set of matched triplets combining two memory mechanisms (YARN
+container kill and JVM heap OOM) with three process-loss mechanisms
+(preemption, decommission without migration, and SIGTERM). The original
+YARN/preemption composition acts as a reference; the other combinations
+add synthetic compositional variation, not independent real incidents.
+The known-cause alternatives retarget the failed fetch to a second lost
+executor or to a live host with an immediate no-route error. The construction
+check reports metrics by composition and does not change the v1 or kc
+builders. This set has not been independently reviewed or evaluated by LLMs.
+
+## Real-log proposal status
+
+`python -m firstfault.spark_logs runs/real-local/* --summary runs/real-summary`
+keeps injection delivery, observed target marker and job outcome separate.
+A failed injection, a workload without its target marker, or a failed
+"normal" run cannot receive an automatically supported gold label. These
+records retain their logs, but their baseline comparison fields are null.
+A signal on another standalone executor is not a target marker. Even
+supported proposed labels are **not human-validated model accuracy**.

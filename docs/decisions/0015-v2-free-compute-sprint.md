@@ -23,3 +23,13 @@ append-only amendment and preserves the original dataset hash and prompts.
   It retains failed or recovered runs. A single host and standalone Spark are
   not YARN or multi-node validation.
 - No new model or real-log accuracy is attributed to the v1 paper.
+
+Follow-up: `kc_diverse_v2` adds six compositional cells (five alternatives to
+the original YARN/preemption pair), separately seeded, with a no-route
+live-source counterfactual. Its reports show per-composition counts. The
+construction oracle and S1 are checked, not an independent label audit.
+
+The public-repository CI workflows are bounded one-time research-branch
+runs on standard runners. The CPU pilot is explicitly quantized and the
+Spark repeat workflow uses a materialized reduce expression. No paid
+resources or updates to main are part of this sprint.

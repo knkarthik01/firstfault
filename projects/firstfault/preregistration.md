@@ -140,3 +140,19 @@ Use the same prompt, temperature, cap, context and scoring as the 8B pilot.
 These quantized models are not the original v1 FP16 GPU configurations.
 Each job has a time cap; if interrupted, analyze only observed calls/pairs.
 No tuning or fallback to a different model after outcomes.
+
+### 2026-12-25: standalone Spark repeat protocol (prospective for CI repeats)
+
+The local attempts include one uneventful job, one confirmed SIGTERM with
+target log marker and a downstream fetch failure, one unconfirmed SIGKILL,
+and an OOM workload without a target OOM marker. Retain all four. On a standard
+public CI runner, repeat two normal jobs, two SIGTERM, one SIGKILL and one OOM
+with Spark 3.5.3, Java 17, isolated local-cluster processes only. In the updated
+workload materialize the delayed reduce expression, which the earlier
+tautological filter might have allowed Catalyst to prune. Use 300,000 rows
+for normal and signal runs and 3 million for the OOM workload. Record the
+protocol version, target PID/ID, delivery, markers, exit status, and raw logs.
+Do not score proposal labels against unconfirmed injections; a 137 exit code
+alone does not establish the reason for the loss. All supported real-log labels
+are still provisional until an engineer confirms them. This is not multi-node
+or YARN validation.

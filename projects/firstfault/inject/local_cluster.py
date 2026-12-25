@@ -79,7 +79,9 @@ else:
     df = spark.range(0, rows, 1, 12).selectExpr("id % 5000 as k", "id")
     agg = df.groupBy("k").agg(F.count("*").alias("n"))
     out = agg.selectExpr("k", "n", f"if(k % 400 = 0, reflect('java.lang.Thread', 'sleep', cast({sleep_ms} as bigint)), null) as z")
-    res = out.where("z is null or z is not null").count()
+    # Materialize the reflected expression instead of using a tautological
+    # filter that Catalyst could remove, shortening the injection window.
+    res = out.agg(F.sum("n"), F.sum(F.length(F.coalesce(F.col("z"), F.lit(""))))).collect()[0][0]
 print("firstfault-local result", res, flush=True)
 spark.stop()
 """
@@ -111,7 +113,11 @@ def main(argv=None) -> int:
     ap.add_argument("--sleep-ms", type=int, default=1500)
     ap.add_argument("--delay", type=float, default=1.0, help="seconds after the map stage ends before injecting")
     ap.add_argument("--target", default="1", help="executor id to hit")
+    ap.add_argument("--map-timeout", type=float, default=240, help="seconds to wait for map completion")
+    ap.add_argument("--job-timeout", type=float, default=600, help="seconds to wait after injection attempt")
     a = ap.parse_args(argv)
+    if not a.target.isdigit() or a.map_timeout <= 0 or a.job_timeout <= 0:
+        ap.error("target must be numeric and timeouts positive")
     a.out.mkdir(parents=True, exist_ok=False)
     work = Path(tempfile.mkdtemp(prefix="ff-local-"))
     conf = work / "conf"
@@ -138,7 +144,7 @@ def main(argv=None) -> int:
     injected_pids = []
     map_finished = False
     if a.fault in ("sigterm", "kill_executor", "network_drop", "refused"):
-        deadline = time.time() + 240
+        deadline = time.time() + a.map_timeout
         port = None
         while time.time() < deadline and proc.poll() is None:
             text = (a.out / "driver.log").read_text(errors="replace")
@@ -171,9 +177,11 @@ def main(argv=None) -> int:
                 injection_status = "rule_installed"
                 command = "iptables -I INPUT " + " ".join(rule)
                 cleanup = ["iptables", "-D", "INPUT"] + rule
+    timed_out = False
     try:
-        proc.wait(timeout=600)
+        proc.wait(timeout=a.job_timeout)
     except subprocess.TimeoutExpired:
+        timed_out = True
         os.killpg(proc.pid, signal.SIGTERM)
         try:
             proc.wait(timeout=15)
@@ -187,6 +195,7 @@ def main(argv=None) -> int:
             subprocess.run(["umount", local_dir], check=False)
     driver_log.close()
     text = (a.out / "driver.log").read_text(errors="replace")
+    map_finished = map_finished or bool(re.search(r"ShuffleMapStage \d+ \(.*\) finished in", text))
     if a.fault in ("oom", "disk_full"):
         injection_status = "workload_attempted"  # observed effect still needs log evidence
     app = re.search(r"(app-\d{14}-\d{4})", text)
@@ -207,7 +216,8 @@ def main(argv=None) -> int:
                 "cluster": "local-cluster[3,1,1024], Spark " + subprocess.run(
                     [a.python, "-c", "import pyspark; print(pyspark.__version__)"], capture_output=True,
                     text=True).stdout.strip(), "executor_host": host.group(1) if host else None,
-                "workload": {"rows": a.rows, "sleep_ms": a.sleep_ms}, "synthetic": False,
+                "workload": {"rows": a.rows, "sleep_ms": a.sleep_ms, "version": "materialized_reduce_v2"},
+                "timed_out": timed_out, "result_marker": "firstfault-local result" in text, "synthetic": False,
                 "log_utc_offset_s": time.localtime(started).tm_gmtoff}   # Spark logs local time
     (a.out / "manifest.json").write_text(json.dumps(manifest, indent=1))
     shutil.rmtree(work, ignore_errors=True)

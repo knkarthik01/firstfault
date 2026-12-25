@@ -76,3 +76,51 @@ def test_adapter_reads_a_standalone_run_with_a_clock_offset_and_groups_same_seco
     assert inc.meta["gold"]["cause"] == "disk"
     assert by[inc.meta["gold"]["first_fault"][-1]].message.endswith("(+2 stack lines)")
     assert all(e.host == "10.0.0.2" for e in inc.events if e.component == "executor 2")
+
+
+def test_unconfirmed_injection_cannot_get_gold_from_unrelated_loss(tmp_path):
+    run = run_folder(tmp_path, "sigterm")
+    m = json.loads((run / "manifest.json").read_text())
+    m["fault"]["injection_status"] = "not_confirmed"
+    m["exit_code"] = 1
+    (run / "manifest.json").write_text(json.dumps(m))
+    inc = spark_logs.build_incident(run)
+    assert inc.meta["gold_status"] == "injection_unconfirmed"
+    assert inc.meta["gold"]["first_fault"] == []
+    row = spark_logs.summarize([run])["runs"][0]
+    assert row["R1"] is None and row["S1"] is None and row["job_exit_code"] == 1
+
+
+def test_workload_attempt_without_target_marker_is_unobserved(tmp_path):
+    run = run_folder(tmp_path, "oom")
+    m = json.loads((run / "manifest.json").read_text())
+    m["fault"]["injection_status"] = "workload_attempted"
+    m["exit_code"] = 1
+    (run / "manifest.json").write_text(json.dumps(m))
+    inc = spark_logs.build_incident(run)
+    assert inc.meta["gold_status"] == "target_marker_unobserved"
+    assert inc.meta["gold"]["first_fault"] == []
+
+
+def test_failed_normal_run_cannot_be_labeled_no_fault(tmp_path):
+    run = run_folder(tmp_path, "normal")
+    m = json.loads((run / "manifest.json").read_text())
+    m["exit_code"] = 1
+    (run / "manifest.json").write_text(json.dumps(m))
+    inc = spark_logs.build_incident(run)
+    assert inc.meta["gold_status"] == "unexpected_job_failure"
+    assert inc.meta["gold"]["cause"] == "cant_tell"
+
+
+def test_signal_marker_must_match_executor_target(tmp_path):
+    run = run_folder(tmp_path, "sigterm")
+    (run / "executors").mkdir()
+    (run / "executors" / "3.log").write_text("24/11/20 10:00:30 ERROR CoarseGrainedExecutorBackend: RECEIVED SIGNAL TERM\n")
+    (run / "executors" / "2.log").write_text("24/11/20 10:00:32 ERROR CoarseGrainedExecutorBackend: RECEIVED SIGNAL TERM\n")
+    m = json.loads((run / "manifest.json").read_text())
+    m["fault"].update(injection_status="signal_delivered", executor="2")
+    (run / "manifest.json").write_text(json.dumps(m))
+    inc = spark_logs.build_incident(run)
+    by_id = {e.event_id: e for e in inc.events}
+    assert by_id[inc.meta["gold"]["first_fault"][0]].component == "executor 2"
+    assert inc.meta["observed_target_marker"] is True
