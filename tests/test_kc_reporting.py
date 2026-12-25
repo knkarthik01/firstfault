@@ -33,3 +33,19 @@ def test_kc_rejects_wrong_dataset_and_duplicate_successes(tmp_path):
     (run / "outputs.jsonl").write_text("\n".join(lines + [lines[0]]) + "\n")
     with pytest.raises(ValueError, match="duplicate successful"):
         kc.models_report([run])
+
+
+def test_kc_reports_zero_observed_configs_and_rejects_wrong_prompt(tmp_path):
+    run = tmp_path / "run"
+    assert harness.main(["--split", "kc", "--n-base", "1", "--model", "mock", "--out", str(run)]) == 0
+    outputs = run / "outputs.jsonl"
+    original = outputs.read_text()
+    outputs.unlink()
+    _, result = kc.models_report([run])
+    row = next(iter(result.values()))
+    assert row["planned_items"] == 3 and row["observed_items"] == 0
+    rows = [json.loads(line) for line in original.splitlines()]
+    rows[0]["user_sha256"] = "tampered"
+    outputs.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(ValueError, match="prompt hash mismatch"):
+        kc.models_report([run])

@@ -48,3 +48,23 @@ them by position; without it the analysis refuses to merge folders that answer t
 
 The Nov 16 DRAFT used the GPU dev check instead (`runs/analysis-dev`, built with `--preliminary`); its
 commands are in git history.
+
+## December follow-up: research v2
+
+The original November PDF remains frozen. The separate research branch
+contains the revised related-work discussion, append-only experiment
+protocols, and a reproducible supplement generated from saved v2 logs and
+model replies:
+
+```bash
+python scripts/report_v2.py --root runs/research-v2 --out runs/research-v2/supplement.md
+```
+
+Run this from the repository root with the v2 evidence archive extracted to
+the specified directory. The renderer checks all synthetic split hashes,
+rescores saved predictions and complete observed model pairs, and separates
+Spark injection confirmation, proposed gold and final job outcome. It does
+not reconstruct the missing November model archive or treat synthetic
+oracles, partial CPU runs or unreviewed real-log labels as independent
+validation. The CPU experiments are exploratory, not a replacement for the
+registered 120-base primary study.

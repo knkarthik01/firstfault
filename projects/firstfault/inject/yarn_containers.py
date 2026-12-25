@@ -101,24 +101,29 @@ class Cluster:
         run("docker", "network", "create", self.net)
         for h, name in self.nodes.items():
             run("docker", "run", "-d", "--name", name, "--hostname", h, "--network", self.net,
-                "--network-alias", h, "-e", "HADOOP_CONF_DIR=/ff-conf", "-e", "YARN_CONF_DIR=/ff-conf",
+                "--network-alias", h, "-e", "HADOOP_CONF_DIR=/tmp/ff-conf",
                 "-e", "HADOOP_LOG_DIR=/tmp/ff-hadoop-logs", "-e", "HADOOP_PID_DIR=/tmp/ff-hadoop-pids",
                 "-e", "HADOOP_HEAPSIZE_MAX=512m", "-e", "SPARK_HOME=/opt/spark", "-e", "TZ=UTC",
                 "-v", f"{self.conf}:/ff-conf:ro", "-v", f"{self.spark}:/opt/spark:ro",
                 "-v", f"{self.assets}:/ff-assets:ro", "--entrypoint", "/bin/bash", IMAGE, "-c", "sleep infinity")
             self.created.append(name)
-            self.exec(h, "mkdir", "-p", "/tmp/ff-hadoop-logs", "/tmp/ff-hadoop-pids")
+            self.exec(h, "bash", "-ec",
+                'mkdir -p /tmp/ff-hadoop-logs /tmp/ff-hadoop-pids /tmp/ff-conf; '
+                'cp -a "${HADOOP_HOME:-/opt/hadoop}/etc/hadoop/." /tmp/ff-conf/; '
+                'cp /ff-conf/*.xml /tmp/ff-conf/; test -s /tmp/ff-conf/log4j.properties')
+            (self.out / f"{h}-runtime.txt").write_text(self.exec(h, "bash", "-ec",
+                'id; java -version; hadoop version; command -v yarn; ls -ld /tmp/ff-conf /tmp/ff-hadoop-logs').stdout)
         topology = {h: run("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", n).stdout.strip()
                     for h, n in self.nodes.items()}
         assert len(set(topology.values())) == 3 and all(topology.values())
         (self.out / "topology.json").write_text(json.dumps({"image": IMAGE, "distinct_container_ips": topology,
             "physical_hosts": 1, "spark": "3.5.3", "hadoop": "3.3.6"}, indent=2))
         self.exec("master", "hdfs", "namenode", "-format", "-force", "-nonInteractive", timeout=90)
-        self.exec("master", "hdfs", "--daemon", "start", "namenode")
-        self.exec("master", "yarn", "--daemon", "start", "resourcemanager")
+        self.daemon("master", "hdfs", "namenode")
+        self.daemon("master", "yarn", "resourcemanager")
         for w in ("worker1", "worker2"):
-            self.exec(w, "hdfs", "--daemon", "start", "datanode")
-            self.exec(w, "yarn", "--daemon", "start", "nodemanager")
+            self.daemon(w, "hdfs", "datanode")
+            self.daemon(w, "yarn", "nodemanager")
         for _ in range(40):
             hdfs = self.exec("master", "hdfs", "dfsadmin", "-report", check=False, timeout=20)
             yarn = self.exec("master", "yarn", "node", "-list", "-all", check=False, timeout=20)
@@ -133,6 +138,12 @@ class Cluster:
         self.exec("master", "hdfs", "dfs", "-mkdir", "-p", "/tmp", "/ff", "/user")
         self.exec("master", "hdfs", "dfs", "-chmod", "777", "/tmp", "/ff", "/user")
         self.exec("master", "hdfs", "dfs", "-put", "/ff-assets/spark-jars.zip", "/ff/spark-jars.zip", timeout=120)
+
+    def daemon(self, host, binary, name):
+        # Foreground Java daemon under a detached Docker exec, with explicit
+        # stdout/stderr capture even when the native daemon wrapper fails.
+        run("docker", "exec", "-d", self.nodes[host], "bash", "-ec",
+            f"exec {binary} {name} > /tmp/ff-hadoop-logs/{name}-foreground.log 2>&1")
 
     def target(self, app):
         # Only Java processes inside the two disposable worker containers,

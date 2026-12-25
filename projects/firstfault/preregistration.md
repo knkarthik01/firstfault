@@ -172,3 +172,22 @@ signal delivery, logs, observed target marker, and final outcome. A failed
 cluster setup or injection remains a failed attempt. Separate container
 network identities are not independent physical machines. No model or
 accuracy claim without independently reviewed gold.
+
+### 2026-12-25: reporting-only addition after first CPU replies
+
+Report existing scorer's evidence precision/recall and disaggregated
+invalid, right-event/wrong-cause, wrong-event and joint-correct outcomes
+for the known-cause pilots. These are descriptive exploratory secondary
+metrics, added after the first replies; no model calls, prompts, dataset,
+primary outcomes or comparisons are changed. Validate output prompt
+hashes and retain zero-observed configurations in denominators.
+
+### 2026-12-25: YARN setup retry (no application outcomes observed)
+
+The first CI attempt failed starting ResourceManager before either Spark
+job. Archive its diagnostics (GH run 51827400466); do not score it. Retry
+once with the image's complete default Hadoop config copied into a writable
+container directory before overlaying the three site XMLs, and launch
+foreground daemons with explicit stderr capture. Enable pipefail so a
+setup error fails the workflow while artifacts are still collected.
+The workload, injection, label policy, topology and sample remain unchanged.
