@@ -1,0 +1,114 @@
+name: FirstFault v2 reproducibility evidence
+# Reconstruct evidence using free public standard runners only. No raw Loghub
+# data, model weights, customer data, or secrets are uploaded.
+on:
+  push:
+    branches: ["research/v2-free-sprint"]
+    paths: [".github/workflows/research-evidence-v2.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    if: github.repository == 'knkarthik01/firstfault' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install and test committed source
+        run: |
+          pip install -e ".[dev,baselines,charts]" reportlab
+          mkdir -p runs/research-v2
+          set -o pipefail
+          make test | tee runs/research-v2/tests.log
+      - name: Reconstruct frozen and exploratory synthetic splits
+        run: |
+          set -euo pipefail
+          ROOT=runs/research-v2
+          python -m firstfault.gate --n-base 240 --seed 388 --out "$ROOT/gate/report.md" --artifacts-dir "$ROOT/gate"
+          python -m firstfault.kc --out "$ROOT/kc"
+          python -m firstfault.kc --n-base 12 --seed 388 --out "$ROOT/kc-cpu-pilot"
+          python -m firstfault.audit_v2 --out "$ROOT/audit-v2"
+          python -m firstfault.kc_diverse --out "$ROOT/kc-diverse"
+          python scripts/analyze_blind_audit.py --incidents "$ROOT/gate/incidents.jsonl" --out "$ROOT/human-review/summary.json"
+      - name: Download and verify original CI evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ROOT=runs/research-v2
+          mkdir -p "$ROOT/ci-downloads"
+          get_artifact() {
+            local id="$1" sha="$2" dest="$3"
+            local zip="$ROOT/ci-downloads/$id.zip"
+            gh api "repos/knkarthik01/firstfault/actions/artifacts/$id/zip" > "$zip"
+            echo "$sha  $zip" | sha256sum -c
+            mkdir -p "$ROOT/$dest"
+            unzip -q "$zip" -d "$ROOT/$dest"
+            printf '%s %s %s\n' "$id" "$sha" "$dest" >> "$ROOT/ci-artifacts.txt"
+          }
+          get_artifact 17864198830 de43f84f50022b4873dc4bf293d622faea0a6940d04ed43e59dec27f8787d392 spark-ci
+          get_artifact 17864417244 023affb3c0325a7431721cb2e2d6294a309aea67b796163c1117bd7c171873d8 yarn-ci
+          get_artifact 17865118316 1b73bef9fd6d1bde3e3c86b13be4aac32a40310686b3f5ff1bf26f0e8b187e89 yarn-ci-retry
+          get_artifact 17865990573 990c4f7010650b0242d3f33cb416b56e227d7939d370bd8837a7c5ab961cd086 yarn-ci-repeat
+          gh api "repos/knkarthik01/firstfault/actions/runs/51825510780/artifacts" > "$ROOT/model-artifact-index.json"
+          for name in kc-v2-qwen3-4b-q4-cpu kc-v2-phi4-mini-q4-cpu; do
+            row=$(jq -r --arg name "$name" '.artifacts[] | select(.name==$name and .expired==false) | [.id,.digest] | @tsv' "$ROOT/model-artifact-index.json")
+            if [[ -z "$row" ]]; then
+              echo "$name: no uploaded artifact at checkpoint" >> "$ROOT/ci-artifacts.txt"
+            else
+              read -r id digest <<< "$row"
+              [[ "$digest" == sha256:* ]]
+              get_artifact "$id" "${digest#sha256:}" "ci-models/$name"
+            fi
+          done
+      - name: Public Hadoop parser audit (aggregate only)
+        run: |
+          set -euo pipefail
+          ROOT=runs/research-v2
+          mkdir -p "$ROOT/hadoop-audit"
+          if timeout 300 python scripts/fetch_loghub.py Hadoop > "$ROOT/hadoop-audit/download.log" 2>&1; then
+            label=$(find data/raw/loghub/Hadoop -type f -name abnormal_label.txt -print -quit)
+            if [[ -n "$label" ]]; then
+              python -m firstfault.hadoop_audit --root "$(dirname "$label")" --out "$ROOT/hadoop-audit"
+            else
+              echo "No label file found" > "$ROOT/hadoop-audit/unavailable.txt"
+            fi
+          else
+            echo "Download not available at this checkpoint" > "$ROOT/hadoop-audit/unavailable.txt"
+          fi
+      - name: Generate report and integrity inventory
+        run: |
+          set -euo pipefail
+          ROOT=runs/research-v2
+          python scripts/report_v2.py --root "$ROOT" --out "$ROOT/supplement.md"
+          python scripts/render_supplement_pdf.py "$ROOT/supplement.md" "$ROOT/supplement.pdf"
+          python scripts/build_blind_audit.py "$ROOT/firstfault-blind-audit.html"
+          git rev-parse HEAD > "$ROOT/source-commit.txt"
+          git diff --binary d9503d6b91d423255dd70f09698e4cb65f11e4a3 HEAD > "$ROOT/source.patch"
+          cat > "$ROOT/README.md" <<'EOF'
+          # FirstFault December 25 research branch evidence
+          This is an independently reconstructed checkpoint from the committed
+          research branch, not the missing November model archive. Every
+          synthetic split has an exact manifest; CI artifacts retain the
+          original archived bytes and digest verification. Real-log labels are
+          proposed, not externally adjudicated. Local-only experiment outputs
+          are omitted when their bytes cannot be retrieved, and missing model
+          artifacts are never scored as incorrect. No raw Loghub files, weights,
+          or credentials are part of this upload. The original v1 dataset and
+          main branch are unchanged.
+          EOF
+          (cd "$ROOT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          (cd "$ROOT" && sha256sum -c SHA256SUMS > /tmp/firstfault-evidence-integrity.log)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firstfault-v2-reproducibility
+          path: runs/research-v2/
+          retention-days: 7
+          if-no-files-found: warn
