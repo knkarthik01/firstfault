@@ -270,8 +270,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", help="run directory (use runs/models/...)")
     a = ap.parse_args(argv)
 
-    if a.split == "test" and not prereg_is_final():
-        raise SystemExit("The test split is locked until preregistration.md is marked FINAL. Use --split dev.")
+    if a.split in ("test", "kc") and not prereg_is_final():
+        raise SystemExit("The test and kc splits are locked until preregistration.md is marked FINAL. Use --split dev.")
     items = build_items(a.split, a.n_base, a.seed, a.variants)
     by_id = {i.incident_id: i for i in items}
     calls = list(plan_calls(items, a.formats, a.prompts, a.repeats))
@@ -300,14 +300,27 @@ def main(argv=None) -> int:
     else:
         write_jsonl(items, inc_path)
     prompts = {p: sha("\n".join(load_prompt(p))) for p in a.prompts}
-    man_path.write_text(json.dumps({
+    manifest = {
         "synthetic": True, "split": a.split, "seed": a.seed, "n_base": a.n_base, "variants": a.variants,
         "dataset_sha256": G.dataset_hash(items), "model": a.model, "label": label, "provider": model.provider,
         "base_url": a.base_url, "formats": a.formats, "prompts": prompts, "repeats": a.repeats,
         "temperature": a.temperature, "max_tokens": a.max_tokens, "extra_body": a.extra_body,
         "model_revision": a.model_revision, "git_commit": git_commit(),
         "preregistration_final": prereg_is_final(), "started": datetime.now(timezone.utc).isoformat(),
-    }, indent=2) + "\n", encoding="utf-8")
+        "max_tokens_field": a.max_tokens_field,
+    }
+    if man_path.exists() and out_path.exists():
+        old = json.loads(man_path.read_text(encoding="utf-8"))
+        # A resume must not mix a different model, prompt, weights or decoding policy.
+        keys = ("split", "seed", "n_base", "variants", "dataset_sha256", "model", "label", "provider",
+                "formats", "prompts", "repeats", "temperature", "max_tokens", "extra_body", "model_revision",
+                "max_tokens_field")
+        for key in keys:
+            default = "max_tokens" if key == "max_tokens_field" else None
+            if old.get(key, default) != manifest[key]:
+                raise SystemExit(f"{man_path}: incompatible resume field {key}; use a new --out")
+    else:
+        man_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     done, spent = set(), 0.0
     if out_path.exists():

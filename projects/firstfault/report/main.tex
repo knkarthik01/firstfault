@@ -107,9 +107,10 @@ enterprise software systems, and its best configuration fully solved about 11\% 
 Riddell et al.\ sort reasoning traces from 48,000 simulated failure scenarios into 16 failure types,
 including confused provenance, temporal misordering and anchoring \citep{riddell2026}. Kim et al.\ find that
 agents treat the first anomaly they encounter as the root cause in 39.9\% of 1,675 runs \citep{kim2026}.
-This work studies microservices and natural incidents. \ff{} instead changes one factor per item, on Spark
-and Hadoop logs, and states for each change whether the answer should move. Appendix~\ref{app:vision}
-places these studies on a timeline.
+OpenRCA 2.0 uses fault-injection records to label propagation paths in 500 incidents and evaluates
+11 frontier models \citep{fang2026openrca2}; \ff{} instead tests whether a diagnosis responds correctly to
+one prespecified change. LogRCA \citep{wittkopp2024logrca} and LogDx-CI \citep{qin2026logdx} select the log
+evidence a diagnosis needs, a distinct goal. Appendix~\ref{app:vision} places these studies on a timeline.
 
 \paragraph{Behavioral testing in NLP.} CheckList organizes tests by whether an edit should or should not
 change a prediction \citep{ribeiro2020checklist}, and contrast sets apply small expert edits that change the
@@ -342,8 +343,8 @@ knowable separates these two failures (exploratory; Table~\ref{tab:knowable}). W
 right. Where the new cause is \ct{}, it gets none right. Qwen3-4B finds the new first fault of only 14\% of
 knowable order swaps and gets 1 of 22 right after a right original. Its floor therefore lies in following
 the change, not in abstaining. Every knowable swap here is \texttt{network}, a cause Phi-4-mini names often.
-A split with mixed known causes is the direct test; we built it (Table~\ref{tab:kc}) but have not yet run
-models on it.
+A split with mixed known causes is the direct test; we built it (Table~\ref{tab:kc}), and a full model run
+on it is future work.
 
 \paragraph{Behavioral profile.} Across all items (Table~\ref{tab:behavior}), the models behave in the
 opposite way to a careful engineer. Changes that should move the diagnosis rarely did, and changes that should
@@ -479,7 +480,7 @@ executors, in the cause swap from the second (so the answer takes the other caus
 from a live machine whose connection timed out (\texttt{network}). Both deaths appear in every version with
 the same times and wording, and which comes first is random, so naming the earliest fault is right on
 exactly one of the original and the cause swap. No item needs \ct{}. It uses the held-out stories' fault
-messages and the frozen prompts; running a model on it is one command, not yet run for lack of a GPU.
+messages and the frozen prompts; running a model on it is one command, and a full run is future work.
 
 The pilot (Table~\ref{tab:pilot}; \texttt{inject/local\_cluster.py}) ran Spark~3.5.3's standalone
 \texttt{local-cluster} master with three executors on one machine, a JVM-only shuffle job, and one fault per

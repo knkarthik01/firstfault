@@ -68,3 +68,35 @@ As stated in the report (Section 2), with no claim of being first: FirstFault st
 - TORQUE: https://aclanthology.org/2020.emnlp-main.88
 - Corr2Cause: https://arxiv.org/abs/2306.05836
 - Loghub: https://arxiv.org/abs/2008.06448
+
+
+## Added December 25, 2026
+
+- [OpenRCA 2.0: From Outcome Labels to Causal Process Supervision](https://arxiv.org/abs/2606.27154)
+  (Fang et al., 2026). PAVE uses fault-injection records to annotate causal propagation
+  paths, with 500 cases and 11 frontier models. This overlaps our motivation to
+  evaluate evidence-grounded diagnosis beyond final labels. Our specific
+  proposed distinction is matched input interventions with expected label
+  invariance or change, not causal evaluation in general. A full methods-level
+  comparison is still needed before claiming priority.
+- [Reasoning about Multi-hop Fault Propagation with LLM Agents for Root Cause
+  Analysis in Cloud-based Systems](https://conf.researchr.org/details/forge-2026/forge-2026-papers/15/Reasoning-about-Multi-hop-Fault-Propagation-with-LLM-Agents-for-Root-Cause-Analysis-i)
+  (Riddell et al., FORGE 2026). The conference abstract describes a controlled
+  experimental framework for multi-hop RCA and sensitivity to input modalities.
+  The distinction cannot be framed as all prior work using only natural
+  incidents. Compare the full experimental interventions before submission.
+
+
+- [LogRCA](https://arxiv.org/abs/2405.13599) (Wittkopp, Wiesner and Kao,
+  Euro-Par 2024, DOI 10.1007/978-3-031-69766-1_25). Semi-supervised
+  identification of candidate root-cause log lines; 80 expert-labeled
+  failure windows from production Android-service logs. Section 6.1
+  explains why the underlying production data cannot be made public.
+  It addresses log-line evidence selection, rather than matched
+  dependency perturbations.
+- [LogDx-CI](https://arxiv.org/abs/2605.28876) (Qin, 2026), already listed
+  in the November notes; verified Section 7 describes the public
+  artifact for 35 real CI cases and log reduction comparisons. Its
+  diagnosis rubric and CI domain differ from exact Spark event-ID
+  paired sensitivity. Cite in the manuscript as complementary work,
+  without treating the datasets or accuracy metrics as interchangeable.

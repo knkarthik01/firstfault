@@ -12,6 +12,7 @@ directory, or on a copy passed with --resume-from.
 Plans (configurations per model):
   smoke      dev, 2 base incidents, F2, P1                        (checks the servers start)
   dev-check  dev, 40 base incidents, F2, P1 and P2                (frozen prompts on the GPU setup)
+  kc         120 base incidents, F2/P1, known-cause paired evaluation
   test       as in preregistration.md "Models": (F1, P1) on originals and order swaps; (F2, P1) and
              (F2, P2) on every item; (F3, P1) on originals and link swaps; plus 3 repeats of M1's
              (F2, P1) on the 40 dev base incidents. Needs the pre-registration to be FINAL.
@@ -38,9 +39,11 @@ MODELS = {
     # Decision 0006's M1, replaced by qwen3-4b (decision 0008); kept for the Colab notebook.
     "qwen3-8b": {"hf": "Qwen/Qwen3-8B-AWQ", "vllm": ["--quantization", "awq"],
                  "extra": '{"chat_template_kwargs": {"enable_thinking": false}}'},
-    "phi4-mini": {"hf": "microsoft/Phi-4-mini-instruct", "vllm": [], "extra": ""},
+    "phi4-mini": {"hf": "microsoft/Phi-4-mini-instruct", "vllm": [], "extra": "",
+                  "revision": "cfbefacb99257ffa30c83adab238a50856ac3083"},
     # M1 since decision 0008: Qwen3-8B-AWQ was too slow on a T4. Same family, fp16, about 8 GB.
     "qwen3-4b": {"hf": "Qwen/Qwen3-4B", "vllm": [],
+                 "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
                  "extra": '{"chat_template_kwargs": {"enable_thinking": false}}'},
 }
 VLLM_ARGS = ["--dtype", "half", "--max-model-len", "24576", "--gpu-memory-utilization", "0.90"]
@@ -114,6 +117,8 @@ def plan_configs(plan: str, model: str, n_base: int) -> list[Config]:
         return [Config("dev", 4, ["F2"], ["P1", "P2"])]
     if plan == "dev-check":
         return [Config("dev", 40, ["F2"], ["P1", "P2"])]
+    if plan == "kc":
+        return [Config("kc", n_base, ["F2"], ["P1"])]
     if plan == "test":
         out = [Config("test", n_base, ["F2"], ["P1", "P2"]),
                Config("test", n_base, ["F1"], ["P1"], ["original", "order_swap"]),
@@ -151,6 +156,10 @@ def run_model(model: str, gpu: str, port: int, args, deadline: float, status: di
     log_dir.mkdir(parents=True, exist_ok=True)
     st = status[model] = {"gpu": gpu, "port": port, "runs": [], "server": "starting", "vllm_extra": args.vllm_extra}
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=gpu, **cuda_link_env())
+    revision = args.revision or spec.get("revision") or model_revision(spec["hf"])
+    if revision == "unknown" and args.plan == "kc" and not args.server_cmd:
+        st["server"] = "unresolved weights revision; no calls started"
+        return
     attempts = [args.vllm_extra] + ([args.vllm_fallback] if args.vllm_fallback else [])
     with open(log_dir / f"{model}-server.log", "w") as server_log:
         for i, extra in enumerate(attempts):
@@ -159,6 +168,8 @@ def run_model(model: str, gpu: str, port: int, args, deadline: float, status: di
             else:
                 cmd = ["vllm", "serve", spec["hf"], *VLLM_ARGS, "--port", str(port), *spec["vllm"],
                        *shlex.split(extra)]
+                if revision != "unknown":
+                    cmd += ["--revision", revision]
             server_log.write("$ " + " ".join(cmd) + "\n")
             server_log.flush()
             server = subprocess.Popen(cmd, stdout=server_log, stderr=subprocess.STDOUT, env=env)
@@ -183,7 +194,6 @@ def run_model(model: str, gpu: str, port: int, args, deadline: float, status: di
                 st.pop("error", None)
             else:  # keep the first attempt's error in the summary: it says why the fallback was needed
                 st["server"] = f"up with fallback flags {st['vllm_extra']!r}"
-            revision = args.revision or model_revision(spec["hf"])
             for cfg in plan_configs(args.plan, model, args.n_base):
                 run_dir = args.out / cfg.name(model)
                 entry = {"run": run_dir.name, "result": "not started"}
@@ -266,8 +276,8 @@ def count_lines(path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--plan", required=True, choices=["smoke", "speed", "dev-check", "test"])
-    ap.add_argument("--n-base", type=int, default=240, help="test base incidents (240; 120 is the fallback)")
+    ap.add_argument("--plan", required=True, choices=["smoke", "speed", "dev-check", "test", "kc"])
+    ap.add_argument("--n-base", type=int, default=None, help="base incidents (240 for test, 120 for kc)")
     ap.add_argument("--models", nargs="+", default=["qwen3-4b", "phi4-mini"], choices=list(MODELS))
     ap.add_argument("--gpus", nargs="+", default=["0", "1"], help="one GPU id per model, in --models order")
     ap.add_argument("--out", type=Path, required=True)
@@ -286,10 +296,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--revision", help="override the recorded weights revision (tests)")
     ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[3])
     args = ap.parse_args(argv)
+    if args.n_base is None:
+        args.n_base = 120 if args.plan == "kc" else 240
+    if args.n_base <= 0:
+        ap.error("--n-base must be positive")
     if len(args.gpus) < len(args.models):
         raise SystemExit("give one --gpus entry per model")
-    if args.plan == "test" and not harness.prereg_is_final():
-        raise SystemExit("The test plan needs preregistration.md marked FINAL first; nothing was started.")
+    if args.plan in ("test", "kc") and not harness.prereg_is_final():
+        raise SystemExit("The test or kc plan needs preregistration.md marked FINAL first; nothing was started.")
     args.out.mkdir(parents=True, exist_ok=True)
     if args.resume_from and args.resume_from.exists():
         for d in args.resume_from.iterdir():
@@ -317,8 +331,13 @@ def main(argv: list[str] | None = None) -> int:
             run_dir = args.out / e["run"]
             n = count_lines(run_dir / "outputs.jsonl")
             if n:
-                subprocess.run([sys.executable, "-m", "firstfault.analyze", str(run_dir), "--out", str(run_dir / "analysis")],
-                               cwd=args.repo, capture_output=True)
+                if args.plan == "kc":
+                    subprocess.run([sys.executable, "-m", "firstfault.kc", "--n-base", str(args.n_base),
+                                    "--out", str(run_dir / "analysis"), "--runs", str(run_dir)],
+                                   cwd=args.repo, capture_output=True)
+                else:
+                    subprocess.run([sys.executable, "-m", "firstfault.analyze", str(run_dir), "--out", str(run_dir / "analysis")],
+                                   cwd=args.repo, capture_output=True)
             lines.append(f"- `{e['run']}`: {e['result']}; {n} replies saved" + run_stats(run_dir))
         lines.append("")
     (args.out / "summary.md").write_text("\n".join(lines), encoding="utf-8")

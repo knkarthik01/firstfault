@@ -32,6 +32,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from sysreason.events import Incident, write_jsonl
+from sysreason.stats import wilson_interval
 
 from . import baselines as B
 from . import generator as G
@@ -173,9 +174,25 @@ def summarize(answers: dict[str, dict], incidents: dict[str, Incident]) -> dict:
     paired = {"cause_swap": [], "alive_swap": []}
     cond = {"cause_swap": [0, 0], "alive_swap": [0, 0]}
     earlier = []
+    validity = {v: [] for v in VARIANTS}
+    events = {v: [] for v in VARIANTS}
+    causes = {v: [] for v in VARIANTS}
+    abstentions = {v: [] for v in VARIANTS}
+    ev_prec = {v: [] for v in VARIANTS}
+    ev_rec = {v: [] for v in VARIANTS}
+    outcomes = {v: collections.Counter() for v in VARIANTS}
     for vs in by_base.values():
         for v, (a, _) in vs.items():
             out[v].append(a["joint"])
+            validity[v].append(a["valid"])
+            events[v].append(a["strict"])
+            causes[v].append(a.get("cause", a["joint"]))
+            abstentions[v].append(a.get("abstained", False))
+            ev_prec[v].append(a.get("ev_precision", 0.0))
+            ev_rec[v].append(a.get("ev_recall", 0.0))
+            outcome = "invalid" if not a["valid"] else ("joint_correct" if a["joint"] else
+                       ("event_only" if a["strict"] else "wrong_event"))
+            outcomes[v][outcome] += 1
         if "original" not in vs:
             continue
         o = vs["original"][0]["joint"]
@@ -191,8 +208,21 @@ def summarize(answers: dict[str, dict], incidents: dict[str, Incident]) -> dict:
             for v in ("original", "cause_swap"):
                 earlier.append(vs[v][0]["uid"] in first)
     pct = lambda xs: 100.0 * sum(xs) / len(xs) if xs else None  # noqa: E731
+    def counts(xs):
+        k, n = sum(xs), len(xs)
+        return {"correct": k, "n": n,
+                "ci95": [100 * q for q in wilson_interval(k, n)] if n else None}
     return {"accuracy": {v: pct(xs) for v, xs in out.items()}, "n": {v: len(xs) for v, xs in out.items()},
+            "counts": {v: counts(xs) for v, xs in out.items()},
             "paired": {v: pct(xs) for v, xs in paired.items()},
+            "paired_counts": {v: counts(xs) for v, xs in paired.items()},
+            "valid_rate": {v: pct(xs) for v, xs in validity.items()},
+            "event_accuracy": {v: pct(xs) for v, xs in events.items()},
+            "cause_accuracy": {v: pct(xs) for v, xs in causes.items()},
+            "abstention_rate": {v: pct(xs) for v, xs in abstentions.items()},
+            "evidence_precision": {v: pct(xs) for v, xs in ev_prec.items()},
+            "evidence_recall": {v: pct(xs) for v, xs in ev_rec.items()},
+            "outcomes": {v: dict(xs) for v, xs in outcomes.items()},
             "given_original": {v: f"{k}/{n}" for v, (k, n) in cond.items()},
             "named_first_death": pct(earlier)}
 
@@ -205,7 +235,9 @@ def gold_uids(inc: Incident) -> set[str]:
 def judge(ans, inc: Incident) -> dict:
     s = score(ans, inc)
     uid = {e.event_id: e.attrs.get("uid") for e in inc.events}.get(ans.first_fault) if s["valid"] else None
-    return {"joint": s["joint"], "strict": s["strict"], "valid": s["valid"], "uid": uid}
+    return {"joint": s["joint"], "strict": s["strict"], "valid": s["valid"], "uid": uid,
+            "cause": s["cause"], "abstained": s["valid"] and ans.cause == "cant_tell",
+            "ev_precision": s["ev_precision"], "ev_recall": s["ev_recall"]}
 
 
 def rules_report(incidents: list[Incident]) -> tuple[str, dict]:
@@ -238,17 +270,67 @@ def table(res: dict) -> str:
     return "\n".join(lines)
 
 
-def models_report(runs: list[Path]) -> tuple[str, dict]:
+def models_report(runs: list[Path], expected_hash: str | None = None) -> tuple[str, dict]:
     from .analyze import load_run
+    from . import harness
+    from sysreason.events import read_jsonl
     res = {}
     for path in runs:
-        manifest, by_id, rows = load_run(path)
-        groups = collections.defaultdict(dict)
+        if (path / "outputs.jsonl").exists():
+            manifest, by_id, rows = load_run(path)
+        else:
+            manifest = json.loads((path / "manifest.json").read_text())
+            items = list(read_jsonl(path / "incidents.jsonl"))
+            if G.dataset_hash(items) != manifest["dataset_sha256"]:
+                raise ValueError(f"{path}: incidents.jsonl does not match manifest hash")
+            by_id, rows = {i.incident_id: i for i in items}, []
+        if manifest.get("split") != "kc":
+            raise ValueError(f"{path}: not a known-cause run")
+        if expected_hash is not None and manifest["dataset_sha256"] != expected_hash:
+            raise ValueError(f"{path}: does not match the requested kc dataset")
+        groups = {(manifest["label"], f, p, r): {} for f in manifest["formats"]
+                  for p in manifest["prompts"] for r in range(manifest["repeats"])}
+        failures = collections.Counter()
+        # Validate raw record provenance, including transport errors; missing
+        # configurations remain visible with zero observed replies.
+        raw_path = path / "outputs.jsonl"
+        raw_rows = [json.loads(line) for line in raw_path.read_text().splitlines()] if raw_path.exists() else []
+        for r in raw_rows:
+            key = (r["model"], r["format"], r["prompt"], r["repeat"])
+            if key not in groups or r["incident_id"] not in by_id:
+                raise ValueError(f"{path}: output/configuration not in manifest: {key}")
+            if r["prompt_sha256"] != manifest["prompts"][r["prompt"]]:
+                raise ValueError(f"{path}: prompt hash differs from manifest")
+            system, user = harness.build_prompt(by_id[r["incident_id"]], r["format"], r["prompt"])
+            if r["user_sha256"] != harness.sha(user):
+                raise ValueError(f"{path}: rendered user prompt hash mismatch")
+            if r.get("error"):
+                failures[key] += 1
         for r in rows:
-            groups[(r["model"], r["format"], r["prompt"], r["repeat"])][r["incident_id"]] = judge(r["answer"], by_id[r["incident_id"]])
+            key = (r["model"], r["format"], r["prompt"], r["repeat"])
+            if r["incident_id"] in groups[key]:
+                raise ValueError(f"{path}: duplicate successful prediction {key} {r['incident_id']}")
+            groups[key][r["incident_id"]] = judge(r["answer"], by_id[r["incident_id"]])
         for key, answers in groups.items():
-            res[" · ".join(map(str, key))] = summarize(answers, by_id)
-    return table(res), res
+            label = " · ".join(map(str, key))
+            if label in res:
+                raise ValueError(f"duplicate model configuration across runs: {label}")
+            res[label] = summarize(answers, by_id)
+            res[label]["planned_items"] = len(by_id)
+            res[label]["observed_items"] = len(answers)
+            res[label]["failed_call_attempts"] = failures[key]
+    lines = [table(res), "", "Paired denominators and Wilson 95% intervals (complete pairs only):", "",
+             "| Model configuration | Planned/observed items | Cause swap | Alive swap |",
+             "|---|---:|---:|---:|"]
+    def cell(c):
+        if not c["n"]:
+            return "0/0 (not measured)"
+        lo, hi = c["ci95"]
+        return f'{c["correct"]}/{c["n"]} [{lo:.1f}–{hi:.1f}%]'
+    for name, r in res.items():
+        lines.append(f'| {name} | {r["planned_items"]}/{r["observed_items"]} | '
+                     f'{cell(r["paired_counts"]["cause_swap"])} | {cell(r["paired_counts"]["alive_swap"])} |')
+    return "\n".join(lines), res
 
 
 def main(argv=None) -> int:
@@ -271,7 +353,7 @@ def main(argv=None) -> int:
               "- Gold causes: " + ", ".join(f"{v} {c} {n}" for (v, c), n in sorted(causes.items())), "",
               "## Rules and oracle", "", text, ""]
     if a.runs:
-        mtext, mres = models_report(a.runs)
+        mtext, mres = models_report(a.runs, G.dataset_hash(items))
         res["models"] = mres
         report += ["## Models", "", mtext, ""]
     (a.out / "report.md").write_text("\n".join(report), encoding="utf-8")

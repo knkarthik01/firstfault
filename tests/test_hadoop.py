@@ -42,3 +42,23 @@ def test_load_job(tmp_path):
     assert inc.events[2].host == "msra-sa-41"
     assert set(inc.meta["acceptable_causes"]) == LABEL_TO_CAUSES["machine down"]
     assert inc.meta["synthetic"] is False
+
+
+def test_container_source_policy_and_truncation_are_explicit(tmp_path):
+    d = tmp_path / "application_1_0002"
+    d.mkdir()
+    (d / "container_01.log").write_text(SAMPLE)
+    inc = load_job(d, "application_1_0002", None, max_lines=2, host_policy="container_id")
+    assert {e.host for e in inc.events} == {"container_01"}
+    assert all(e.attrs["source_id"] == "container_01.log" and not e.attrs["host_verified"] for e in inc.events)
+    assert inc.meta["truncated"] is True and inc.meta["original_records"] == 3
+    assert inc.meta["retained_records"] == 2 and inc.meta["source_host_verified"] is False
+
+
+def test_unknown_timestamped_record_is_not_a_stack_continuation():
+    text = SAMPLE + "2015-10-18 18:05:28,000 unusual logger format\n    some details\n"
+    rows = parse_lines(text, "source")
+    assert len(rows) == 4
+    assert rows[-1]["level"] == "UNKNOWN" and rows[-1]["cls"] == "UnparsedRecord"
+    assert rows[-1]["msg"] == "unusual logger format | some details"
+    assert "unusual logger" not in rows[-2]["msg"]

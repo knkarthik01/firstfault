@@ -40,7 +40,7 @@ CONTAINER = re.compile(r"^Container: (container_\S+) on (\S+?)(?:_\d+|:\d+)?$")
 FAULTS = {
     "memory_limit": ("memory", r"beyond the '(PHYSICAL|VIRTUAL)' memory limit|OutOfMemoryError|exceeding memory limits"),
     "sigterm": ("process_lost", r"RECEIVED SIGNAL TERM"),
-    "kill_executor": ("process_lost", r"Killed by external signal|Exit status: 137|exit code 137"),
+    "kill_executor": ("process_lost", r"Killed by external signal"),  # 137 alone does not establish why the process died
     "disk_full": ("disk", r"No space left on device"),
     "network_delay": ("network", r"timed out|No route to host|has been quiet for \d+ ms"),
     "network_drop": ("network", r"timed out|No route to host|has been quiet for \d+ ms"),
@@ -83,19 +83,22 @@ def parse_hadoop(text: str, host: str, component: str) -> list[tuple[float, str,
     return out
 
 
-def parse_yarn_logs(text: str) -> list[tuple[float, str, str, str, str]]:
+def parse_yarn_logs(text: str, container_executors: dict | None = None) -> list[tuple[float, str, str, str, str]]:
     """Split `yarn logs` output by container and parse each container's log lines."""
-    out, host, buf = [], None, []
+    out, host, buf, component = [], None, [], "executor"
+    container_executors = container_executors or {}
 
     def flush():
         if host and buf:
-            out.extend(parse_spark("\n".join(buf), host, "executor"))
+            out.extend(parse_spark("\n".join(buf), host, component))
 
     for raw in text.splitlines():
         m = CONTAINER.match(raw.strip())
         if m:
             flush()
             host, buf = m.group(2).split(":")[0], []
+            ex = container_executors.get(m.group(1))
+            component = f"executor {ex}" if ex is not None else "executor"
         elif raw.startswith(("LogType:", "LogLength:", "LogContents:", "Log Contents:", "LogLastModifiedTime:",
                              "End of LogType:", "LogAggregationType:", "=====")):
             continue
@@ -111,7 +114,8 @@ def build_incident(run: Path) -> Incident:
     if (run / "driver.log").exists():
         lines += parse_spark((run / "driver.log").read_text(encoding="utf-8", errors="replace"), "driver", "driver")
     if (run / "yarn-logs.txt").exists():
-        lines += parse_yarn_logs((run / "yarn-logs.txt").read_text(encoding="utf-8", errors="replace"))
+        lines += parse_yarn_logs((run / "yarn-logs.txt").read_text(encoding="utf-8", errors="replace"),
+                                 manifest.get("container_executor_map"))
     for f in sorted((run / "executors").glob("*.log")) if (run / "executors").exists() else []:
         lines += parse_spark(f.read_text(encoding="utf-8", errors="replace"),
                              manifest.get("executor_host") or "localhost", f"executor {f.stem}")
@@ -130,22 +134,48 @@ def build_incident(run: Path) -> Incident:
     offset = manifest.get("log_utc_offset_s", 0)
     after = fault.get("injected_at", t0 - offset) + offset - t0 - 1.0   # 1 s of slack: timestamps are whole seconds
     target = fault.get("host")
+    target_executor = fault.get("executor")
+    injection_status = fault.get("injection_status")
+    exit_code = manifest.get("exit_code")
+
+    def about_target(e):
+        if target is not None and e.host != target and target not in e.message:
+            return False
+        if target_executor is None:
+            return True
+        # Standalone executors share one host; a signal on a different
+        # executor during shutdown is not evidence of the injected target.
+        ex = re.escape(str(target_executor))
+        return e.component == f"executor {target_executor}" or bool(
+            re.search(rf"\bexecutor\s+{ex}\b", e.message, re.I))
 
     def earliest(pat):
         """Every matching line in the first second that has one: timestamps are whole seconds, so lines logged
         in the same second cannot be ordered, and the gold first fault is a group (TASK_SPEC)."""
         hits = [e for e in events if e.ts >= after and re.search(pat, e.message)
-                and (target is None or e.host == target or target in e.message)]
+                and about_target(e)]
         return [e.event_id for e in hits if e.ts == hits[0].ts] if hits else []
 
-    if pattern:
+    gold_status = "proposed"
+    observed_marker = False
+    if injection_status == "not_confirmed":
+        cause, gold_status = "cant_tell", "injection_unconfirmed"
+    elif fault["type"] == "normal" and exit_code not in (None, 0):
+        cause, gold_status = "cant_tell", "unexpected_job_failure"
+    elif pattern:
         first = earliest(pattern)
-        if not first and fault["type"] != "normal":
+        observed_marker = bool(first)
+        if not first and injection_status == "workload_attempted":
+            cause, gold_status = "cant_tell", "target_marker_unobserved"
+        elif not first and fault["type"] != "normal":
             cause, first = FALLBACK[0], earliest(FALLBACK[1])
+            if not first:
+                gold_status = "target_marker_unobserved"
     gold = {"first_fault": first or (["none"] if cause == "no_fault" else []), "cause": cause,
             "required": [first] if first else [], "allowed": [], "precursors": []}
     meta = {"synthetic": False, "source": "real", "fault": fault, "app_id": manifest.get("app_id"),
-            "workload": manifest.get("workload"), "gold": gold, "gold_status": "proposed",
+            "workload": manifest.get("workload"), "gold": gold, "gold_status": gold_status,
+            "job_exit_code": exit_code, "observed_target_marker": observed_marker,
             "variant": "original", "base_id": run.name, "template": f"real-{fault['type']}",
             "note": "first fault proposed from the injection record; a person must confirm it before scoring"}
     return Incident(incident_id=f"real-{run.name}", events=events, links=list(manifest.get("links", [])), meta=meta)
@@ -164,15 +194,21 @@ def summarize(runs: list[Path]) -> dict:
         first = by_id.get(g["first_fault"][0]) if g["first_fault"] and g["first_fault"][0] != "none" else None
         row = {"run": run.name, "fault": inc.meta["fault"]["type"], "lines": len(inc.events),
                "first_fault": g["first_fault"], "cause": g["cause"],
+               "gold_status": inc.meta["gold_status"],
+               "injection_status": inc.meta["fault"].get("injection_status", "legacy_unrecorded"),
+               "job_exit_code": inc.meta["job_exit_code"],
+               "observed_target_marker": inc.meta["observed_target_marker"],
                "first_fault_text": f"{first.host} {first.level} {first.message}" if first else "(none)"}
         for name, fn in (("R1", B.r1_first_error), ("R2", B.r2_loudest), ("S1", B.s1_trace_back)):
             a = fn(inc)
-            row[name] = bool(score(a, inc)["joint"])
+            # No comparison against missing or unsupported proposed gold.
+            # Even comparisons on supported proposals are not human-validated accuracy.
+            row[name] = bool(score(a, inc)["joint"]) if inc.meta["gold_status"] == "proposed" else None
             picked = by_id.get(a.first_fault)
             row[f"{name}_answer"] = {"first_fault": a.first_fault, "cause": a.cause,
                                      "text": f"{picked.host} {picked.level} {picked.message}"[:200] if picked else None}
         out.append(row)
-    return {"synthetic": False, "gold_status": "proposed", "runs": out}
+    return {"synthetic": False, "gold_status": "proposed_not_human_validated", "runs": out}
 
 
 def main(argv: list[str] | None = None) -> int:

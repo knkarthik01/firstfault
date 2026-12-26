@@ -48,3 +48,82 @@ them by position; without it the analysis refuses to merge folders that answer t
 
 The Nov 16 DRAFT used the GPU dev check instead (`runs/analysis-dev`, built with `--preliminary`); its
 commands are in git history.
+
+## December follow-up: research v2
+
+The v1 PDF has updated related work but preserves the original November results.
+The December research code and append-only protocols support a separate,
+reproducible exploratory supplement generated from saved v2 logs and model replies:
+
+```bash
+python scripts/report_v2.py --root runs/research-v2 --out runs/research-v2/supplement.md
+```
+
+Run this from the repository root with the v2 evidence archive extracted to
+the specified directory. The renderer checks all synthetic split hashes,
+rescores saved predictions and complete observed model pairs, and separates
+Spark injection confirmation, proposed gold and final job outcome. It does
+not reconstruct the separately recovered November model archive or treat synthetic
+oracles, partial CPU runs or unreviewed real-log labels as independent
+validation. The CPU experiments are exploratory, not a replacement for the
+registered 120-base primary study.
+
+
+The December follow-up can also be rendered as a LaTeX table for a later
+version of the paper. `main.tex` does not include it: the paper describes the
+November study, and the follow-up waits for complete results.
+
+```bash
+python scripts/render_manuscript_followup.py --root runs/research-v2 --out runs/report/tables/v2_followup.tex
+```
+
+The table is generated from the evidence tree, not from manually typed
+numbers. Do not present placeholder November tables as reproduced results.
+
+### Additional model study (separate branch)
+
+The prospective hosted-model protocol, runner and tests are preserved on the
+[hosted reasoning cohort branch](https://github.com/knkarthik01/firstfault/tree/research/hosted-reasoning-cohort). That study is outside the v1 merge and preprint; no hosted results are reported here.
+
+## December review checkpoint
+
+Read [REVIEW_RESULTS.md](REVIEW_RESULTS.md) for the generated, consolidated author-review snapshot.
+The original November model replies have been recovered; the raw archive is held separately, not in Git.
+The November standalone Spark pilot traces were not in that archive. The revised v1 PDF preserves the
+original November findings, but a complete independent rebuild from the recovered raw archive alone is not claimed.
+
+Inputs retained by the author:
+
+- `firstfault-november-original-runs.zip` — original Kaggle experiment output, unchanged.
+- `firstfault-november-reanalysis.zip` — re-scored November results and generated paper assets; pilot table is a placeholder.
+- `firstfault-v2-reproducibility.zip` — December evidence tree with raw synthetic predictions, local and CI traces and provenance,
+  including the CPU pilots. Extract to `runs/research-v2` so the gate, kc and other directories are immediate children.
+
+Public CI evidence is linked below; CI artifacts may expire. The author-held archives must still be published
+as appropriately reviewed release assets for independent end-to-end reproduction. Never commit raw logs/data to Git.
+
+- [CPU pilot workflow](https://github.com/knkarthik01/firstfault/actions/runs/51825510780)
+- [Standalone Spark repetitions](https://github.com/knkarthik01/firstfault/actions/runs/51826039004)
+- [First YARN setup attempt](https://github.com/knkarthik01/firstfault/actions/runs/51827400466)
+- [Successful containerized Spark-on-YARN pair](https://github.com/knkarthik01/firstfault/actions/runs/51828313494)
+- [Worker-targeted YARN repeats](https://github.com/knkarthik01/firstfault/actions/runs/51829065030)
+- [Recovered-draft CI preflight](https://github.com/knkarthik01/firstfault/actions/runs/51832418556)
+
+From the repository root, with the archives at hand:
+
+```bash
+python -m pip install -e ".[dev,baselines,charts]"
+make test
+unzip firstfault-november-original-runs.zip -d runs/november-original
+python scripts/review_snapshot.py --november runs/november-original \
+  --december runs/research-v2 --out runs/review/REVIEW_RESULTS.md
+python -m firstfault.analyze runs/november-original/*-test-240-* --out runs/analysis-test
+python -m firstfault.analyze runs/november-original/qwen3-4b-dev-40-F2-P1-r{1,2,3} \
+  --as-repeats --out runs/analysis-repeats
+```
+
+The review renderer checks all nine original run configurations, exact dataset and prompt hashes,
+unique reply keys and expected denominators before rescoring. It includes the December supplement
+regenerated from saved artifacts; the input archive provenance contains hashes and workflow references.
+Verify the original ZIP hash against the review results before extraction. No new model inference is needed
+for these commands. The separate prospective hosted model study is outside this snapshot.

@@ -1,0 +1,45 @@
+name: FirstFault containerized YARN feasibility v2
+on:
+  workflow_dispatch:   # run by hand from the Actions tab
+permissions:
+  contents: read
+jobs:
+  yarn:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -q -e . pyspark==3.5.3
+      - name: Two isolated YARN worker containers on one VM
+        run: |
+          set -o pipefail
+          mkdir -p runs
+          python -u projects/firstfault/inject/yarn_containers.py --out runs/yarn-ci --replicates 2 2>&1 | tee runs/yarn-orchestration.log
+      - name: Propose first faults, retaining failures
+        if: always()
+        run: |
+          dirs=()
+          for manifest in runs/yarn-ci/*/manifest.json; do
+            [[ -f "$manifest" ]] && dirs+=("$(dirname "$manifest")")
+          done
+          if (( ${#dirs[@]} )); then
+            python -m firstfault.spark_logs "${dirs[@]}" --summary runs/yarn-ci/report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firstfault-yarn-v2
+          path: |
+            runs/yarn-ci/
+            runs/yarn-orchestration.log
+            !runs/yarn-ci/assets/spark-jars.zip
+          retention-days: 7
+          if-no-files-found: warn
