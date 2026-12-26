@@ -80,3 +80,16 @@ cd runs/report && latexmk -pdf main.tex
 
 The appendix is generated from the evidence tree, not from manually typed
 numbers. Do not present placeholder November tables as reproduced results.
+
+### Additional hosted reasoning models
+
+`python scripts/run_frontier_bedrock.py --out runs/frontier-bedrock` performs a
+zero-charge preflight; it does not invoke any model. With an explicitly
+authorized research account and a short-lived `AWS_BEARER_TOKEN_BEDROCK`
+for US West (Oregon), add `--execute` to run. Read the append-only
+pre-registration amendment first. The conservative $9 ledger (within a
+$10 authorized ceiling) reserves matched groups, records token usage and
+stops rather than retries on ambiguous failures. Keep the same run directory
+for resuming successful partial progress; never reset the ledger or repeat an
+ambiguous request. Billing is ultimately determined by AWS; this is not an
+account-wide spend limit. Do not store API keys or unreviewed results in Git.
