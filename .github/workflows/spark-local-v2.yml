@@ -1,13 +1,11 @@
 name: FirstFault standalone Spark validation v2
 on:
-  push:
-    branches: ["research/v2-free-sprint"]
-    paths: [".github/workflows/spark-local-v2.yml"]
+  workflow_dispatch:   # run by hand from the Actions tab
 permissions:
   contents: read
 jobs:
   repeat:
-    if: github.repository == 'knkarthik01/firstfault' && !github.event.repository.private
+    if: !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 80
     env:

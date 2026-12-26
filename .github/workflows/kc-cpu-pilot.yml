@@ -1,9 +1,7 @@
 name: Known-cause CPU feasibility pilot (v2)
-# One-time research-branch benchmark, not a scheduled or production compute job.
+# Manual research run, not a scheduled or production compute job.
 on:
-  push:
-    branches: ["research/v2-free-sprint"]
-    paths: [".github/workflows/kc-cpu-pilot.yml"]
+  workflow_dispatch:   # run by hand from the Actions tab
 
 permissions:
   contents: read
@@ -13,7 +11,7 @@ concurrency:
 
 jobs:
   pilot:
-    if: github.repository == 'knkarthik01/firstfault' && !github.event.repository.private
+    if: !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:

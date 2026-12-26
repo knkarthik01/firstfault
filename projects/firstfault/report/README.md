@@ -70,15 +70,15 @@ validation. The CPU experiments are exploratory, not a replacement for the
 registered 120-base primary study.
 
 
-To add the optional December follow-up appendix to a rebuilt November manuscript
-(requires the original November raw results and separate original Spark pilot evidence):
+The December follow-up can also be rendered as a LaTeX table for a later
+version of the paper. `main.tex` does not include it: the paper describes the
+November study, and the follow-up waits for complete results.
 
 ```bash
 python scripts/render_manuscript_followup.py --root runs/research-v2 --out runs/report/tables/v2_followup.tex
-cd runs/report && latexmk -pdf main.tex
 ```
 
-The appendix is generated from the evidence tree, not from manually typed
+The table is generated from the evidence tree, not from manually typed
 numbers. Do not present placeholder November tables as reproduced results.
 
 ### Additional hosted reasoning models

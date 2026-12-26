@@ -107,21 +107,10 @@ enterprise software systems, and its best configuration fully solved about 11\% 
 Riddell et al.\ sort reasoning traces from 48,000 simulated failure scenarios into 16 failure types,
 including confused provenance, temporal misordering and anchoring \citep{riddell2026}. Kim et al.\ find that
 agents treat the first anomaly they encounter as the root cause in 39.9\% of 1,675 runs \citep{kim2026}.
-Recent work also addresses causal process evaluation directly: OpenRCA 2.0 uses
-fault-injection evidence to annotate propagation paths across 500 incidents and evaluates 11 frontier
-models \citep{fang2026openrca2}. These systems are complementary: propagation-path annotation measures
-whether a diagnosis is grounded in a verified chain, whereas \ff{} isolates diagnostic sensitivity to a
-prespecified perturbation by scoring matched versions with known invariance or change expectations.
-Our focus is synthetic Spark-on-YARN logs, not a claim to introduce behavioral testing or causal
-process supervision. Appendix~\ref{app:vision} places related studies on a timeline.
-
-\paragraph{Log-centered evidence selection.} LogRCA ranks candidate root-cause log lines using
-semi-supervised learning and evaluates expert-labeled failures in production logs that are not publicly
-available \citep{wittkopp2024logrca}. LogDx-CI compares log reduction methods for downstream LLM diagnosis
-on real continuous-integration failures \citep{qin2026logdx}. These are complementary to the matched
-diagnostic sensitivity tests in FirstFault: selecting sufficient evidence and identifying the correct earlier
-event under a dependency intervention are distinct goals. Real-log traceability and human label validity
-remain separate requirements.
+OpenRCA 2.0 uses fault-injection records to label propagation paths in 500 incidents and evaluates
+11 frontier models \citep{fang2026openrca2}; \ff{} instead tests whether a diagnosis responds correctly to
+one prespecified change. LogRCA \citep{wittkopp2024logrca} and LogDx-CI \citep{qin2026logdx} select the log
+evidence a diagnosis needs, a distinct goal. Appendix~\ref{app:vision} places these studies on a timeline.
 
 \paragraph{Behavioral testing in NLP.} CheckList organizes tests by whether an edit should or should not
 change a prediction \citep{ribeiro2020checklist}, and contrast sets apply small expert edits that change the
@@ -354,8 +343,8 @@ knowable separates these two failures (exploratory; Table~\ref{tab:knowable}). W
 right. Where the new cause is \ct{}, it gets none right. Qwen3-4B finds the new first fault of only 14\% of
 knowable order swaps and gets 1 of 22 right after a right original. Its floor therefore lies in following
 the change, not in abstaining. Every knowable swap here is \texttt{network}, a cause Phi-4-mini names often.
-A split with mixed known causes is the direct test; we built it (Table~\ref{tab:kc}) but did not run
-models on it in the November experiment. The separate December follow-up reports small quantized feasibility pilots.
+A split with mixed known causes is the direct test; we built it (Table~\ref{tab:kc}), and a full model run
+on it is future work.
 
 \paragraph{Behavioral profile.} Across all items (Table~\ref{tab:behavior}), the models behave in the
 opposite way to a careful engineer. Changes that should move the diagnosis rarely did, and changes that should
@@ -491,8 +480,7 @@ executors, in the cause swap from the second (so the answer takes the other caus
 from a live machine whose connection timed out (\texttt{network}). Both deaths appear in every version with
 the same times and wording, and which comes first is random, so naming the earliest fault is right on
 exactly one of the original and the cause swap. No item needs \ct{}. It uses the held-out stories' fault
-messages and the frozen prompts; the November study did not run models on it for lack of a GPU. An independently versioned December follow-up
-reports exploratory CPU pilots separately rather than changing the registered November comparisons.
+messages and the frozen prompts; running a model on it is one command, and a full run is future work.
 
 The pilot (Table~\ref{tab:pilot}; \texttt{inject/local\_cluster.py}) ran Spark~3.5.3's standalone
 \texttt{local-cluster} master with three executors on one machine, a JVM-only shuffle job, and one fault per
@@ -534,13 +522,7 @@ what moved their diagnoses was mostly noise.
 
 The goal behind this work is repairing a failed job, checked by rerunning it, as SWE-bench checks code
 patches with tests \citep{jimenez2024swebench}. A model that never says the logs are insufficient will
-repair a cause it made up, so diagnosis has to be measured first. The next steps identified in November were model runs on the
+repair a cause it made up, so diagnosis has to be measured first. The next steps are model runs on the
 known-cause split, real faults on a Spark-on-YARN cluster, and Spark engineers as a human baseline.
-The optional December follow-up appendix records the subsequent progress from saved artifacts; it is exploratory
-and pending author review.
-
-% Generated from saved December artifacts by scripts/render_manuscript_followup.py.
-% Omitted when rebuilding the frozen November paper without follow-up evidence.
-\IfFileExists{tables/v2_followup.tex}{\input{tables/v2_followup.tex}}{}
 
 \end{document}

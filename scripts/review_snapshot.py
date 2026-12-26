@@ -87,7 +87,7 @@ def render(november: Path, december: Path) -> str:
         "## Recovered November experiment", "",
         f"Reverified {len(verified)} original run folders ({test_n:,} held-out replies and {dev_n:,} dev-repeat replies;",
         f"{sum(verified.values()):,} total transport-success replies). The source commit recorded by all manifests is",
-        f"`{NOV_SOURCE}`. Dataset hashes, frozen prompt-template hashes, rendered instance hashes and",
+        f"`{NOV_SOURCE}` (in the private development repository; this public repository is a later clean snapshot). Dataset hashes, frozen prompt-template hashes, rendered instance hashes and",
         "full expected reply keys match. No transport failures were present; invalid model answers remain wrong.",
         "The test analysis was regenerated from the replies with the existing scorer.", "",
         "### Original headline configuration (F2/P1, fp16 GPU)", "",

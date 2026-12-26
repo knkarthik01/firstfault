@@ -7,7 +7,7 @@ registered test set and hypotheses are frozen. No new November inference was per
 
 Reverified 9 original run folders (7,616 held-out replies and 750 dev-repeat replies;
 8,366 total transport-success replies). The source commit recorded by all manifests is
-`1f99b47773053133e46642a3cb86508f577c5dec`. Dataset hashes, frozen prompt-template hashes, rendered instance hashes and
+`1f99b47773053133e46642a3cb86508f577c5dec` (in the private development repository; this public repository is a later clean snapshot). Dataset hashes, frozen prompt-template hashes, rendered instance hashes and
 full expected reply keys match. No transport failures were present; invalid model answers remain wrong.
 The test analysis was regenerated from the replies with the existing scorer.
 

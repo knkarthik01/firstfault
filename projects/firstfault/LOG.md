@@ -1,6 +1,6 @@
 # Lab log
 
-Dated notes, newest at the bottom. Pull-request numbers (#3, #28, …) refer to the original development repository, which is not public; the code they describe is all here.
+Dated notes, newest at the bottom. Pull-request numbers (#3, #28, …) and commit hashes refer to the original development repository, which is not public; the code they describe is all here.
 
 ## 2026-10-31
 
