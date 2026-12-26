@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from collections import Counter
 from sysreason.events import read_jsonl
-from firstfault import generator as G, kc, spark_logs
+from firstfault import generator as G, kc, spark_logs, task_pairs_v2
 from firstfault.schema import Answer
 
 
@@ -117,8 +117,29 @@ def report(root):
                   f"{ratio(kcr[m]['paired_counts']['alive_swap'])} | "
                   f"{ratio(divr[m]['paired_counts']['cause_swap'])} | {ratio(divr[m]['paired_counts']['alive_swap'])} |")
     md += ["", "The strong text-only traceback comparator shows that the synthetic construction is mechanically "
-           "solvable, not that the baseline transfers to real systems.", "",
-           "## 2. Open-weight model feasibility pilots", "",
+           "solvable, not that the baseline transfers to real systems.", ""]
+    task_path = root / "task-pairs-v2"
+    if task_path.exists():
+        task_manifest = read_json(task_path / "manifest.json")
+        task_items = read_items(task_path, task_manifest["dataset_sha256"])
+        for a, b in zip(task_items[::2], task_items[1::2]):
+            task_pairs_v2.check_pair(a, b)
+        task_preds = [json.loads(l) for l in (task_path / "predictions.jsonl").read_text().splitlines()]
+        task_results = task_pairs_v2.metrics(task_items, task_preds)
+        md += ["### Task/stage identity construction check", "",
+               f"{len(task_items)} items, {task_manifest['n_base']} base pairs. Each task has three prior failed attempts; "
+               "only the selected task gets a fourth failed attempt and abort. Half share an index across different stages, "
+               "half have different indices in the same stage. The disk cause is unchanged; only the event identity changes.", "",
+               "| Method | Original | Task swap | Both correct (95% CI) |",
+               "|---|---:|---:|---|"]
+        for name, values in task_results.items():
+            md += [f"| {name} | {ratio(values['original'])} | {ratio(values['task_swap'])} | {ci_cell(values['paired'])} |"]
+        md += ["", "The original structure oracle does not follow task identity for aborts; a task/stage-aware construction "
+               "oracle addresses that specific limitation. The frozen text-only S1 is unchanged. These are mechanical "
+               "construction scores, not model evaluations or independently validated realism. "
+               "Task retries on the same host are a stylized assumption.", "",
+               f"Task-pair dataset SHA-256: {task_manifest['dataset_sha256']}.", ""]
+    md += ["## 2. Open-weight model feasibility pilots", "",
            f"Registered 12-base subset: 36 planned calls per configuration; dataset SHA-256 {pilot_hash}. "
            "Greedy F2/P1, 1024-token cap, pinned Q4_K_M GGUF weights and llama.cpp. These CPU configurations "
            "are not the original FP16 GPU configurations. Wilson 95% intervals are calculated over complete pairs. "
@@ -260,7 +281,7 @@ def report(root):
            "- Real-log labels remain proposed. Independent engineer review of the frozen 50-item sample and real traces "
            "is necessary; the offline blinded review packet is ready but not completed.",
            "- New story compositions reuse log motifs and do not sample independent operational incidents. "
-           "Containerized YARN, if successful, still runs on a single CI physical host.",
+           "Containerized YARN runs on a single CI physical host.",
            "", "## Reproducibility", "",
            f"- v1 SHA-256: {gate['test_sha256']}",
            f"- KC SHA-256: {kcm['dataset_sha256']}",

@@ -220,3 +220,39 @@ injection instead of choosing a different host. Report all four attempts,
 including failures and recovery. The two worker targets are separately
 addressed containers, not distinct physical machines. This is exploratory
 replication after the first observed results.
+
+
+### 2026-12-25: prospective task-identity paired construction check
+
+The KC and diverse KC splits still concentrate on shuffle-source identity.
+Create a separate 120-base, independently seeded task-abort split
+(task_pairs_v2, seed 20261225). Two tasks each fail three attempts with
+explicit disk errors on distinct workers, and only the selected task has
+a fourth failed attempt and aborts. Alternate (1) different task indices
+in one stage, and (2) the same numerical task index in two concurrent
+stages. Keep both earlier failure traces unchanged across versions and
+change only the fourth attempt and associated abort. Gold is the first
+reported failure for the aborting task/stage (either executor exception
+or paired driver report), with a known, unchanged disk cause. This is a
+task-event identity sensitivity test, not a cause-swap test. Repeated
+attempts on the same worker are a stylized scheduling assumption; it is
+not a prevalence estimate or independent real-log study.
+
+Evaluate the existing R1-R5, S1 and original structure oracle without
+retuning. Add a construction-only task/stage tracing oracle using the
+explicit task identifiers stored as separate metadata, never gold flags.
+Report exact original, task_swap and paired joint counts over complete
+base pairs, with Wilson intervals; separately report discrepancies between
+the existing oracle and the task-aware oracle. Verify shared early events
+by stable UID, identical time/host/message, disjoint gold event identities,
+and correct attempt numbers. Do not evaluate or tune language models on
+this split within the current CPU pilot; no external validation claim.
+
+Recovery note: the protocol was written to the local working tree before
+the first construction run, but the executor disconnected before it
+could be committed. The task-pair script and protocol are recovered from
+the work transcript, after observing the initial construction scores,
+not represented as a timestamped public preregistration. Reconstruct
+the exact locally observed dataset SHA-256
+7f4a8b197ade96b2801457f03cfc4b99fe022b8ced713d469aa1c2ac92669975
+and abort if it differs. No model outcomes were observed for this split.

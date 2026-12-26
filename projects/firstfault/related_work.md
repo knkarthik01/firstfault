@@ -85,3 +85,18 @@ As stated in the report (Section 2), with no claim of being first: FirstFault st
   experimental framework for multi-hop RCA and sensitivity to input modalities.
   The distinction cannot be framed as all prior work using only natural
   incidents. Compare the full experimental interventions before submission.
+
+
+- [LogRCA](https://arxiv.org/abs/2405.13599) (Wittkopp, Wiesner and Kao,
+  Euro-Par 2024, DOI 10.1007/978-3-031-69766-1_25). Semi-supervised
+  identification of candidate root-cause log lines; 80 expert-labeled
+  failure windows from production Android-service logs. Section 6.1
+  explains why the underlying production data cannot be made public.
+  It addresses log-line evidence selection, rather than matched
+  dependency perturbations.
+- [LogDx-CI](https://arxiv.org/abs/2605.28876) (Qin, 2026), already listed
+  in the November notes; verified Section 7 describes the public
+  artifact for 35 real CI cases and log reduction comparisons. Its
+  diagnosis rubric and CI domain differ from exact Spark event-ID
+  paired sensitivity. Cite in the manuscript as complementary work,
+  without treating the datasets or accuracy metrics as interchangeable.

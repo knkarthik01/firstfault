@@ -115,6 +115,14 @@ prespecified perturbation by scoring matched versions with known invariance or c
 Our focus is synthetic Spark-on-YARN logs, not a claim to introduce behavioral testing or causal
 process supervision. Appendix~\ref{app:vision} places related studies on a timeline.
 
+\paragraph{Log-centered evidence selection.} LogRCA ranks candidate root-cause log lines using
+semi-supervised learning and evaluates expert-labeled failures in production logs that are not publicly
+available \citep{wittkopp2024logrca}. LogDx-CI compares log reduction methods for downstream LLM diagnosis
+on real continuous-integration failures \citep{qin2026logdx}. These are complementary to the matched
+diagnostic sensitivity tests in FirstFault: selecting sufficient evidence and identifying the correct earlier
+event under a dependency intervention are distinct goals. Real-log traceability and human label validity
+remain separate requirements.
+
 \paragraph{Behavioral testing in NLP.} CheckList organizes tests by whether an edit should or should not
 change a prediction \citep{ribeiro2020checklist}, and contrast sets apply small expert edits that change the
 gold label \citep{gardner2020contrast}. Earlier work documents each effect our changes test. Irrelevant
@@ -483,7 +491,8 @@ executors, in the cause swap from the second (so the answer takes the other caus
 from a live machine whose connection timed out (\texttt{network}). Both deaths appear in every version with
 the same times and wording, and which comes first is random, so naming the earliest fault is right on
 exactly one of the original and the cause swap. No item needs \ct{}. It uses the held-out stories' fault
-messages and the frozen prompts; running a model on it is one command, not yet run for lack of a GPU.
+messages and the frozen prompts; the November study did not run models on it for lack of a GPU. An independently versioned December follow-up
+reports exploratory CPU pilots separately rather than changing the registered November comparisons.
 
 The pilot (Table~\ref{tab:pilot}; \texttt{inject/local\_cluster.py}) ran Spark~3.5.3's standalone
 \texttt{local-cluster} master with three executors on one machine, a JVM-only shuffle job, and one fault per
@@ -525,7 +534,13 @@ what moved their diagnoses was mostly noise.
 
 The goal behind this work is repairing a failed job, checked by rerunning it, as SWE-bench checks code
 patches with tests \citep{jimenez2024swebench}. A model that never says the logs are insufficient will
-repair a cause it made up, so diagnosis has to be measured first. The next steps are model runs on the
+repair a cause it made up, so diagnosis has to be measured first. The next steps identified in November were model runs on the
 known-cause split, real faults on a Spark-on-YARN cluster, and Spark engineers as a human baseline.
+The optional December follow-up appendix records the subsequent progress from saved artifacts; it is exploratory
+and pending author review.
+
+% Generated from saved December artifacts by scripts/render_manuscript_followup.py.
+% Omitted when rebuilding the frozen November paper without follow-up evidence.
+\IfFileExists{tables/v2_followup.tex}{\input{tables/v2_followup.tex}}{}
 
 \end{document}

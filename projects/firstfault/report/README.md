@@ -68,3 +68,15 @@ not reconstruct the missing November model archive or treat synthetic
 oracles, partial CPU runs or unreviewed real-log labels as independent
 validation. The CPU experiments are exploratory, not a replacement for the
 registered 120-base primary study.
+
+
+To add the optional December follow-up appendix to a **faithfully rebuilt**
+November manuscript (requires the original November raw results):
+
+```bash
+python scripts/render_manuscript_followup.py --root runs/research-v2 --out runs/report/tables/v2_followup.tex
+cd runs/report && latexmk -pdf main.tex
+```
+
+The appendix is generated from the evidence tree, not from manually typed
+numbers. Do not present placeholder November tables as reproduced results.
