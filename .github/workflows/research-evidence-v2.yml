@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   evidence:
-    if: !github.event.repository.private
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
