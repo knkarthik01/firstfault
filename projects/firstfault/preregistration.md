@@ -256,38 +256,3 @@ not represented as a timestamped public preregistration. Reconstruct
 the exact locally observed dataset SHA-256
 7f4a8b197ade96b2801457f03cfc4b99fe022b8ced713d469aa1c2ac92669975
 and abort if it differs. No model outcomes were observed for this split.
-
-### 25 December 2026 — exploratory hosted reasoning-model cohort (pre-inference)
-
-- Two additional model IDs on Amazon Bedrock: `us.amazon.ergo-1.0`
-  (US cross-Region), `openai.gpt-oss-120b-1:0` (US West Oregon in-Region).
-  Owner affiliation with AWS and use of public model APIs should be disclosed.
-  Model IDs and response-reported model names are retained; immutable provider
-  weight revisions are not exposed, so this is not exact self-host replication.
-- The same 120-base, 360-item synthetic known-cause split and frozen F2/P1
-  prompts, seed 388, hash
-  `7776df689df8d29d6478e3a6067b271bbb1e5a8f7c719356d5fbb36ed71ce47b`.
-  Two dev-only requests (one per model) verify API compatibility before any KC
-  calls. No prompts or scoring rules adapted using KC outcomes. No tools.
-- Hosted Chat Completions, requested temperature 0, medium reasoning effort
-  (Ergo always uses its fixed internal effort), maximum 8,192 completion tokens
-  including reasoning. This is a separate reasoning-enabled cohort, not an
-  equal-compute or parameter-count comparison with the 1,024-token GPU/CPU
-  configurations. Score visible answer text only; retain usage and finish
-  reason, not private reasoning traces.
-- Planned 720 test replies, both models on each matched triplet in ascending
-  base-ID order (alternating model order by base; original, cause swap, alive
-  swap). Primary metric original-and-cause-swap joint correctness; secondary
-  original-and-alive-swap, variant correctness, event/cause, evidence, invalid
-  and abstention rates. Wilson intervals on complete observed pairs; report
-  all planned and observed denominators and no failure imputation.
-- User authorized a $10 total inference budget. The runner uses a conservative
-  $9 execution-ledger ceiling with headroom, highest cache-write input price
-  for Ergo and rounded-up GPT-OSS rates. Reserve each group before beginning it
-  (UTF-8 bytes plus message overhead and full output cap), settle on reported
-  usage; retain reservations on ambiguous failures. No automatic retry; stop
-  on API error or unresolved usage. Budget/time interruption can yield a prefix,
-  explicitly report incomplete evidence. Billing can differ from estimates.
-- No confidential or customer data; short-lived authorized account key from
-  environment only. Code is AI-assisted and pending author review. The branch's
-  previous datasets and paper results remain frozen.

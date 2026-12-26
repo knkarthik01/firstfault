@@ -59,8 +59,9 @@ protocol or historical results. The original model-reply archive has been recove
 standalone and containerized Spark-on-YARN repeats, open Hadoop parser/context checks, additional
 synthetic known-cause and task/stage splits, and small quantized CPU feasibility studies have been
 completed or attempted, with failed and incomplete cases retained. These do not establish model
-accuracy on real production logs. The original-precision known-cause GPU cohort, hosted reasoning
-cohort, independent engineer review and public release of reproducibility archives remain outstanding.
+accuracy on real production logs. The original-precision known-cause GPU cohort, independent engineer
+review and public release of reproducibility archives remain outstanding. The hosted reasoning-model
+cohort is deferred to the [separate research branch](https://github.com/knkarthik01/firstfault/tree/research/hosted-reasoning-cohort); it is not part of the v1 manuscript or its registered evaluation.
 
 ## Next
 

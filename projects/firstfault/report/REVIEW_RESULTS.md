@@ -1,6 +1,6 @@
 # FirstFault research v2 — author review checkpoint
 
-**December 25, 2026.** AI-assisted review draft, not a new publication. The original November PDF,
+**December 25, 2026.** AI-assisted review draft, not a new publication. The original November results,
 registered test set and hypotheses are frozen. No new November inference was performed.
 
 ## Recovered November experiment
@@ -217,9 +217,9 @@ Source: Loghub, Zhu et al. (ISSRE 2023), https://zenodo.org/records/8196385. Lab
 - Research branch commands: make test; firstfault.gate; firstfault.kc; firstfault.audit_v2; firstfault.kc_diverse; firstfault.spark_logs; firstfault.hadoop_audit. Workflows and pinned model settings are versioned. Preserve raw artifact folders and manifests together. Regenerate with python scripts/report_v2.py --root runs/research-v2 --out runs/research-v2/supplement.md.
 
 
-## Pending before submission
+## Outstanding for the expanded follow-up (outside the v1 preprint)
 
-- Full registered known-cause GPU cohort and separate hosted Ergo/GPT-OSS reasoning cohort: no results in this snapshot.
+- Full registered known-cause GPU cohort: no results in this snapshot. Additional hosted-model experiments follow a [separate prospective protocol](https://github.com/knkarthik01/firstfault/tree/research/hosted-reasoning-cohort); no results are claimed.
 - Independent blinded engineer review of the synthetic sample and real-trace proposals.
 - External authors must be able to obtain the raw model-reply and evidence archives; current snapshot is review-ready, not fully publicly reproducible.
-- Final manuscript and author review, including AI assistance and AWS affiliation disclosure.
+- Expanded follow-up manuscript and author review, including AI assistance and relevant author affiliation disclosures.

@@ -51,10 +51,9 @@ commands are in git history.
 
 ## December follow-up: research v2
 
-The original November PDF remains frozen. The separate research branch
-contains the revised related-work discussion, append-only experiment
-protocols, and a reproducible supplement generated from saved v2 logs and
-model replies:
+The v1 PDF has updated related work but preserves the original November results.
+The December research code and append-only protocols support a separate,
+reproducible exploratory supplement generated from saved v2 logs and model replies:
 
 ```bash
 python scripts/report_v2.py --root runs/research-v2 --out runs/research-v2/supplement.md
@@ -81,25 +80,17 @@ python scripts/render_manuscript_followup.py --root runs/research-v2 --out runs/
 The table is generated from the evidence tree, not from manually typed
 numbers. Do not present placeholder November tables as reproduced results.
 
-### Additional hosted reasoning models
+### Additional model study (separate branch)
 
-`python scripts/run_frontier_bedrock.py --out runs/frontier-bedrock` performs a
-zero-charge preflight; it does not invoke any model. With an explicitly
-authorized research account and a short-lived `AWS_BEARER_TOKEN_BEDROCK`
-for US West (Oregon), add `--execute` to run. Read the append-only
-pre-registration amendment first. The conservative $9 ledger (within a
-$10 authorized ceiling) reserves matched groups, records token usage and
-stops rather than retries on ambiguous failures. Keep the same run directory
-for resuming successful partial progress; never reset the ledger or repeat an
-ambiguous request. Billing is ultimately determined by AWS; this is not an
-account-wide spend limit. Do not store API keys or unreviewed results in Git.
+The prospective hosted-model protocol, runner and tests are preserved on the
+[hosted reasoning cohort branch](https://github.com/knkarthik01/firstfault/tree/research/hosted-reasoning-cohort). That study is outside the v1 merge and preprint; no hosted results are reported here.
 
 ## December review checkpoint
 
 Read [REVIEW_RESULTS.md](REVIEW_RESULTS.md) for the generated, consolidated author-review snapshot.
 The original November model replies have been recovered; the raw archive is held separately, not in Git.
-The November standalone Spark pilot traces were not in that archive, so the original PDF remains frozen
-and a complete, faithful paper rebuild is not claimed.
+The November standalone Spark pilot traces were not in that archive. The revised v1 PDF preserves the
+original November findings, but a complete independent rebuild from the recovered raw archive alone is not claimed.
 
 Inputs retained by the author:
 
@@ -135,5 +126,4 @@ The review renderer checks all nine original run configurations, exact dataset a
 unique reply keys and expected denominators before rescoring. It includes the December supplement
 regenerated from saved artifacts; the input archive provenance contains hashes and workflow references.
 Verify the original ZIP hash against the review results before extraction. No new model inference is needed
-for these commands. The hosted reasoning runner is intentionally separate: its pending results must not
-be inferred from preflight or fixtures.
+for these commands. The separate prospective hosted model study is outside this snapshot.
