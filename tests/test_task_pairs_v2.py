@@ -30,3 +30,13 @@ def test_task_pair_invariants_and_independent_oracle():
             else:
                 assert f["task_x"] != f["task_y"]
                 assert f["stage_x"] == f["stage_y"]
+
+
+def test_manuscript_table_caption_and_reference(monkeypatch):
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    from render_manuscript_followup import table
+    tex = table("Correct paired results.", "tab:v2-pairs", ["Method", "Count"], [["S1", "1/1"]])
+    assert r"\caption{Correct paired results.}" in tex
+    assert r"\label{tab:v2-pairs}" in tex
+    assert tex.index(r"\caption") < tex.index(r"\label")

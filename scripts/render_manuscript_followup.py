@@ -14,7 +14,7 @@ def latex(s):
     return "".join(trans.get(c, c) for c in str(s))
 
 
-def table(label, caption, heads, rows):
+def table(caption, label, heads, rows):
     lines = [r"\begin{table}[ht]", r"\centering", r"\small", r"\caption{" + caption + "}",
              r"\label{" + label + "}", r"\resizebox{\linewidth}{!}{%",
              r"\begin{tabular}{l" + "r" * (len(heads)-1) + "}", r"\toprule",
