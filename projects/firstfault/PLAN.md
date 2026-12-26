@@ -52,6 +52,16 @@ The practical target is an evidence-supported next investigation after a failed 
 - Model weights and serving software change. Record the weights commit and vLLM version, and save every raw output.
 - Much of the code and text was drafted with AI tools. Mitigation: tests, the gate, wording traced to source, a hand audit, and my review of every change ([AI_USE.md](../../AI_USE.md)).
 
+## December research v2 checkpoint
+
+The [generated review results](report/REVIEW_RESULTS.md) supersede the v1 *status* below, not the original
+protocol or historical results. The original model-reply archive has been recovered and rescored;
+standalone and containerized Spark-on-YARN repeats, open Hadoop parser/context checks, additional
+synthetic known-cause and task/stage splits, and small quantized CPU feasibility studies have been
+completed or attempted, with failed and incomplete cases retained. These do not establish model
+accuracy on real production logs. The original-precision known-cause GPU cohort, hosted reasoning
+cohort, independent engineer review and public release of reproducibility archives remain outstanding.
+
 ## Next
 
 The longer view, from this benchmark to repair, is in [ROADMAP.md](../../ROADMAP.md). The concrete next steps:

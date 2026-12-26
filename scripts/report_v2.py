@@ -98,7 +98,7 @@ def report(root):
         "**Follow-up research branch, 25 December 2026.** Exploratory evidence; not a revised v1 publication.",
         "", "## 1. Frozen benchmark and construction checks", "",
         "The original November v1 split, prompts and registered comparisons remain unchanged. "
-        "New experiments are append-only amendments. No paid model calls or paid compute resources were used.",
+        "New experiments are append-only amendments. The December evidence reported here uses no paid inference or compute.",
         "", "| Check | Measured result | Interpretation |",
         "|---|---|---|",
         f"| Frozen v1 | {len(v1):,} items; {sum(gate['checks'].values())}/{len(gate['checks'])} gates pass | Deterministic replication, not human realism |",
@@ -274,8 +274,9 @@ def report(root):
                "Source: Loghub, Zhu et al. (ISSRE 2023), https://zenodo.org/records/8196385. "
                "Label quality: https://github.com/logpai/loghub/issues/56. Raw logs are excluded.", ""]
     md += ["## 5. Remaining validity and reproducibility limits", "",
-           "- The original November model replies have not been recovered from their archive. The v1 PDF cannot be "
-           "regenerated faithfully from placeholder tables; the updated LaTeX source clarifies related work and scope.",
+           "- The December evidence tree alone does not reconstruct the November manuscript. A separate recovered "
+           "November model archive is verified by scripts/review_snapshot.py; the original standalone Spark "
+           "pilot raw traces are still needed for its original table. Do not replace missing values with later runs.",
            "- The CPU pilots are a small matched sample with quantized weights. They do not replace the registered "
            "120-base original-precision GPU experiment.",
            "- Real-log labels remain proposed. Independent engineer review of the frozen 50-item sample and real traces "
